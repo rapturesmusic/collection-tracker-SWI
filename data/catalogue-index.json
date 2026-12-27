@@ -1,0 +1,48 @@
+{
+ "meta": {
+  "generatedAt": "2026-12-27T14:14:25.840Z",
+  "generator": "scripts/build-catalogue.mjs (Node stdlib only)",
+  "definition": "Boxed/cartridge release exists in some region (incl. Game-Key Card and code-in-a-box for Switch 2; incl. announced titles present in sources). Switch 1+2 versions of one base title are consolidated into a single entry.",
+  "sources": [
+   "GameTDB switchtdb.zip v20261227150411 (24573 rows; type=Switch = cartridge, type=eShop excluded)",
+   "Nintendo Life full-cartridge Switch 2 guide",
+   "Nintendo Everything game-key card list",
+   "Nintendo Wire Switch 2 physical tables",
+   "Wikipedia Switch / Switch 2 game lists (year/publisher enrichment only)"
+  ],
+  "counts": {
+   "total": 4017,
+   "switch1Titles": 3848,
+   "switch2BoxedTitlesFound": 232,
+   "switch2MergedIntoSwitch1": 63,
+   "switch2OnlyTitles": 169,
+   "bothPlatforms": 63,
+   "switch2Kinds": {
+    "full-cartridge": 73,
+    "game-key-card": 152,
+    "code-in-box": 9,
+    "boxed-unknown-type": 2
+   },
+   "sourceRows": {
+    "nintendoLifeFullCart": 64,
+    "nintendoEverythingGameKey": 131,
+    "nintendoWireTables": 106
+   },
+   "missingYear": 985,
+   "missingPublisher": 247,
+   "seriesSets": 3183,
+   "multiGameSeriesSets": 357
+  },
+  "limitations": "Community/editorial sources: obscure regional and limited-print releases may be missing; some bundles/editions are separate entries; series is a heuristic grouping; year is earliest known release year and may be null."
+ },
+ "parts": [
+  "data/parts/catalogue-1.json",
+  "data/parts/catalogue-2.json",
+  "data/parts/catalogue-3.json",
+  "data/parts/catalogue-4.json",
+  "data/parts/catalogue-5.json",
+  "data/parts/catalogue-6.json",
+  "data/parts/catalogue-7.json",
+  "data/parts/catalogue-8.json"
+ ]
+}
