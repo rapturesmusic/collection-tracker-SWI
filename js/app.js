@@ -17,8 +17,9 @@ function modal(html){ $('#modalCard').innerHTML=html+'<p><button onclick="docume
 $('#modal').addEventListener('click',e=>{ if(e.target.id==='modal') e.target.classList.add('hidden'); });
 
 async function loadCatalogue(){
-  const r = await fetch('data/catalogue.json'); const j = await r.json();
-  catalogue = Array.isArray(j) ? j : (j.games || []);
+  const idx = await (await fetch('data/catalogue-index.json')).json();
+  const parts = await Promise.all(idx.parts.map(p=>fetch(p).then(r=>r.json())));
+  catalogue = parts.flat();
   catalogue.forEach(g=>{ g.platforms=(g.platforms||[]).map(p=>p==='switch'?'switch1':p); byId.set(g.id,g); if(!seriesMap.has(g.series)) seriesMap.set(g.series,[]); seriesMap.get(g.series).push(g); });
 }
 function eligibleSeries(){ return [...seriesMap.entries()].filter(([s,g])=>g.length>=2 && !/standalone/i.test(s)); }
