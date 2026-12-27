@@ -11,26 +11,6 @@ The Full Shelf), profiles/follow/feed/compare/block/report, 3D wall shelf
 with momentum spin, admin invites/members/barcode conflicts.
 Artwork is resolved at runtime (no image URLs stored in repo or database).
 
-## Setup (owner, one time)
-1. **Supabase SQL:** Dashboard → SQL Editor → paste `supabase/schema.sql` → Run.
-2. **Auth settings:** Authentication → Providers → Email on;
-   Authentication → Settings → turn OFF public sign-ups (invite-only via Edge Function).
-   Set Site URL to your Pages URL (for password-reset emails).
-3. **Edge Functions** (needs Supabase CLI, or paste each file in Dashboard → Edge Functions):
-   `supabase functions deploy register-invite --no-verify-jwt`
-   `supabase functions deploy login-username --no-verify-jwt`
-4. **First admin:** Authentication → Users → Add user (your email + password,
-   auto-confirm), then run the commented INSERT at the end of `schema.sql`.
-5. **Config:** Project Settings → API → copy Project URL + anon/publishable key
-   into `config.js` (commit it — anon key is public by design, RLS protects data).
-   NEVER commit the service_role key.
-6. **GitHub Pages:** repo Settings → Pages → Source: Deploy from branch →
-   `main` / root. Site: https://rapturesmusic.github.io/collection-tracker-SWI/
-7. **Workflows:** the Muse GitHub app cannot write `.github/workflows/` (no workflows permission) — add `keepalive.yml` and `backup.yml` manually via GitHub web UI (contents in the local source / ask Muse). Then **Actions secrets** (Settings → Secrets → Actions): `SUPABASE_URL`,
-   `SUPABASE_ANON_KEY` (keepalive), `SUPABASE_SERVICE_ROLE_KEY` (backup only).
-   Keepalive pings every 3 days so the free project never auto-pauses;
-   backup exports tables weekly as a workflow artifact.
-
 ## Members
 Open the Pages link → Create account → invite code (from admin panel) +
 email + password + username. Afterwards sign in with email or username.
