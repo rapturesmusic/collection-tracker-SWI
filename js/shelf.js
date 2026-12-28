@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case2';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -145,11 +145,11 @@ function slabGeo(w,h,d,corner,bevel){
 function frameGeo(){
   const k='frame'; if(_geoCache.has(k))return _geoCache.get(k);
   const sh=roundedRectShape(CW-0.001,CH-0.001,0.004);
-  const hole=roundedRectShape(0.0995,0.1615,0.0025);
+  const hole=roundedRectShape(0.098,0.160,0.0025);
   sh.holes.push(new THREE.Path(hole.getPoints(48).reverse()));
-  const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0006,bevelEnabled:true,
-    bevelThickness:0.0011,bevelSize:0.001,bevelSegments:8,curveSegments:14,steps:1});
-  geo.translate(0,0,-0.0003); geo.computeVertexNormals();
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0012,bevelEnabled:true,
+    bevelThickness:0.0013,bevelSize:0.0011,bevelSegments:8,curveSegments:14,steps:1});
+  geo.translate(0,0,-0.0006); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
 // Curved paper fillet where front/back panel wraps into the spine:
@@ -195,7 +195,7 @@ function shellMats(s2){ _shellMats??={};
     ior:1.49, envMapIntensity:1.5, bumpMap:bump, bumpScale:0.012,
     depthWrite:false, side:THREE.FrontSide});
   const frame=new THREE.MeshPhysicalMaterial({
-    color:s2?0xc40011:0xe8ecea, transparent:true, opacity:s2?0.62:0.42,
+    color:s2?0xb8000f:0xdfe5e1, transparent:true, opacity:s2?0.88:0.68,
     roughness:0.3, clearcoat:0.9, clearcoatRoughness:0.18,
     envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:false});
   const seam=new THREE.MeshStandardMaterial({color:s2?0x8f000c:0x8b918c,roughness:0.6});
@@ -220,10 +220,10 @@ function buildCase(g,front,back,spineMat){
   add(filletGeo(false),spineMat,-0.0469,0,-(CD-0.0022)/2-0.00015);
   // Outer shell: full moulded slab, 4mm plan corners, 2.4mm face-edge
   // radius (vs 1.1mm before — the sharp-slab defect).
-  const shell=add(slabGeo(CW,CH,CD,0.0042,0.0024),M.shell); shell.renderOrder=6;
+  const shell=add(slabGeo(CW,CH,CD,0.005,0.0028),M.shell); shell.renderOrder=6;
   // Raised tray frames front+back around the inset artwork.
   for(const sgn of [1,-1]){
-    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0012),sgn>0?0:Math.PI);
+    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0009),sgn>0?0:Math.PI);
     f.renderOrder=5;
   }
   // Spine living-hinge web + three knuckles, tucked at the edge.
