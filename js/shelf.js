@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-pop3';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-pop4';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -103,7 +103,7 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
     const scale=Math.max(w/iw,(h-74)/ih),dw=iw*scale,dh=ih*scale;
     x.save();x.beginPath();x.rect(0,74,w,h-74);x.clip();
-    x.filter='saturate(1.28) contrast(1.10)';
+    x.filter='saturate(1.40) contrast(1.11)';
     x.drawImage(img,(w-dw)/2,74+(h-74-dh)/2,dw,dh);x.filter='none';x.restore();
   } else {
     const hues=[8,28,200,150,265,330]; const hue=hues[Math.abs([...g.id].reduce((a,c)=>a+c.charCodeAt(0),0))%hues.length];
@@ -128,7 +128,7 @@ function scanTex(img,w,h,region){
     // saturation, +10% contrast, NO brightness lift (brightness was
     // washing spines out at the default angle). Canvas filter is a
     // no-op where unsupported.
-    x.filter='saturate(1.28) contrast(1.10)';
+    x.filter='saturate(1.40) contrast(1.11)';
     x.drawImage(img,sx,0,sw,ih,0,0,w,h); x.filter='none';
   });
 }
