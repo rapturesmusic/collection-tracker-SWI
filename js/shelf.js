@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear7';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear8';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -312,10 +312,11 @@ function shellMats(s2){ _shellMats??={};
     envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:true});
   // Clear glossy sleeve over the print: near-invisible face-on, soft
   // window reflections from the env map slide across it on rotation.
+  // Glare kept a touch down (~12%) so artwork text stays readable.
   const sleeve=new THREE.MeshPhysicalMaterial({
     color:0xffffff, transparent:true, opacity:0.06,
-    roughness:0.07, metalness:0, clearcoat:1, clearcoatRoughness:0.06,
-    ior:1.5, envMapIntensity:2.6, specularIntensity:1.2, depthWrite:false,
+    roughness:0.07, metalness:0, clearcoat:0.9, clearcoatRoughness:0.07,
+    ior:1.5, envMapIntensity:2.3, specularIntensity:1.05, depthWrite:false,
     side:THREE.DoubleSide});
   // Selected case only: true transmission plastic (one case, so the
   // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
@@ -326,7 +327,8 @@ function shellMats(s2){ _shellMats??={};
   // only in frame/edge plastic outside the print area, never as a tint
   // or attenuation over artwork. Reflections only.
   const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:0xffffff,roughness:0.1,thickness:0.0012,
+    color:0xffffff,roughness:0.1,thickness:0.0012,clearcoat:0.9,
+    envMapIntensity:1.4,specularIntensity:1.0,
     attenuationColor:new THREE.Color(0xffffff),
     attenuationDistance:1,side:THREE.DoubleSide});
   const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
