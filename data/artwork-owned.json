@@ -1,0 +1,243 @@
+{
+ "ace-attorney-investigations-collection:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/BG9VA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/BG9VA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/BG9VA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/BG9VA/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/BG9VA/insert.png"
+ },
+ "apollo-justice-ace-attorney-trilogy:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/BC9UA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/BC9UA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/BC9UA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/BC9UA/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/BC9UA/insert.png"
+ },
+ "assassin-s-creed-iii-remastered:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQAJA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQAJA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQAJA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQAJA/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQAJA/insert.png"
+ },
+ "avicii-invector:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AVYTB/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AVYTB/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AVYTB/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AVYTB/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/AVYTB/insert.png"
+ },
+ "bioshock-the-collection:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AXX7A/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AXX7A/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AXX7A/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AXX7A/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/AXX7A/insert.png"
+ },
+ "demon-slayer-kimetsu-no-yaiba-the-hinokami-chronicles:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/A54GB/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/A54GB/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/A54GB/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/A54GB/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/A54GB/insert.png"
+ },
+ "grand-theft-auto-the-trilogy-the-definitive-edition:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/A5RBA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/A5RBA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/A5RBA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/A5RBA/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/A5RBA/insert.png"
+ },
+ "immortals-fenyx-rising:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU84A/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU84A/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU84A/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU84A/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU84A/insert.png"
+ },
+ "l-a-noire:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AFQMA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AFQMA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AFQMA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AFQMA/cart-label.png",
+  "wrap": "https://cdn.switch-images-julio.com/file/switch-images-julio/AFQMA/insert.png"
+ },
+ "assassin-s-creed-shadows:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/56e1ee87-ef19-4270-8dc6-8a1936e4bc1b.jpg",
+  "spine": "https://media.cibby.app/user-submissions/7E7BF340-D0C7-4058-AB38-6FC02AF0D95F/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/7E7BF340-D0C7-4058-AB38-6FC02AF0D95F/back.jpg",
+  "wrap": "https://media.cibby.app/user-submissions/asset/E3C121D2-5FFF-4439-8959-BA4EE016781F/fullWrap.jpg"
+ },
+ "cyberpunk-2077-ultimate-edition:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_91205e1a-4e87-43b9-a842-02bffcb9c46d.jpg",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_71187f6c-df94-4d41-96be-4326045167c8.jpg",
+  "wrap": "assets/scans/cyberpunk-2077-ultimate-edition-wrap.webp"
+ },
+ "devil-may-cry-5-devil-hunter-edition:switch2": {
+  "cart": "https://archive.org/download/devil-may-cry-5-devil-hunter-edition-switch-2-pal-en-1-cover-1/Devil%20May%20Cry%205%20Devil%20Hunter%20Edition%20Switch%202%20PAL%20EN%20%282%29%20cart.jpg",
+  "wrap": "https://archive.org/download/devil-may-cry-5-devil-hunter-edition-switch-2-pal-en-1-cover-1/Devil%20May%20Cry%205%20Devil%20Hunter%20Edition%20Switch%202%20PAL%20EN%20%281%29%20cover1.jpg"
+ },
+ "final-fantasy-vii-remake-intergrade:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/0BDAA7CE-9BE0-485E-9A2C-3229204E153B/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/0BDAA7CE-9BE0-485E-9A2C-3229204E153B/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/0BDAA7CE-9BE0-485E-9A2C-3229204E153B/back.jpg",
+  "cart": "https://archive.org/download/final-fantasy-vii-remake-intergrade-switch-2-pal-en/Final%20Fantasy%20VII%20Remake%20Intergrade%20Switch%202%20PAL%20scan%20Cart.jpg",
+  "wrap": "https://archive.org/download/final-fantasy-vii-remake-intergrade-switch-2-pal-en/Final%20Fantasy%20VII%20Remake%20Intergrade%20Switch%202%20PAL%20EN.jpg"
+ },
+ "hitman-world-of-assassination-signature-edition:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/48790151-a259-4be9-b81d-47538ce16d90.jpg",
+  "back": "https://gamesdb-images.launchbox-app.com/8861107b-c7f7-4431-a6c0-f83b2f5f0ceb.jpg"
+ },
+ "indiana-jones-and-the-great-circle:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/D9F15BCF-BE7F-46EA-863E-B695347AEAE4/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/21E8A86F-D988-42F3-87C1-6D1AF262F484/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/D9F15BCF-BE7F-46EA-863E-B695347AEAE4/back.jpg",
+  "cart": "https://gamesdb-images.launchbox-app.com/r2_d2c62cd9-572b-4e0e-b305-88e7bb30cbf0.png",
+  "wrap": "https://media.cibby.app/user-submissions/asset/910F83D1-F135-4A6F-8C54-F99423A856AB/fullWrap.jpg"
+ },
+ "resident-evil-requiem:switch2": {
+  "cover": "https://images.launchbox-app.com/eb5f4b6b-a6c4-4d8e-b297-2e5f72d10dd0.png",
+  "spine": "https://images.launchbox-app.com/d243ad78-383f-41fa-9518-23f051c8030f.png",
+  "back": "https://images.launchbox-app.com/324603d7-fc87-4e21-ba87-4268a0a13161.png",
+  "cart": "https://gamesdb-images.launchbox-app.com/r2_7e6eea70-da0f-4d01-b994-9f821ea54c64.png",
+  "wrap": "https://media.cibby.app/games/staging/coverproject/33866.jpg"
+ },
+ "resident-evil-village-gold-edition:switch2": {
+  "wrap": "https://i.redd.it/kmq6vv201kpg1.jpg"
+ },
+ "super-mario-galaxy-super-mario-galaxy-2:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/BPDPA.jpg",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/BPDPA/spine.png",
+  "back": "https://art.gametdb.com/switch/backHQ/US/BPDPA.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/BPDPA.png",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/BPDPA.jpg"
+ },
+ "super-mario-odyssey:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/AAACA.jpg",
+  "spine": "https://media.cibby.app/games/c2c5cd5a-e13a-4463-a5ec-d91896631785/media/9e2d2046-0cc7-4188-9227-ca680917df7a.jpg",
+  "back": "https://art.gametdb.com/switch/backHQ/US/AAACA.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/AAACA.png",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/AAACA.jpg"
+ },
+ "the-great-ace-attorney-chronicles:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/AV3JB.jpg",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AV3JB/spine.png",
+  "back": "https://art.gametdb.com/switch/backHQ/US/AV3JB.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/AV3JB.png",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/AV3JB.jpg"
+ },
+ "the-legend-of-zelda-skyward-sword-hd:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/AZ89A.jpg",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AZ89A/spine.png",
+  "back": "https://art.gametdb.com/switch/backHQ/US/AZ89A.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/AZ89A.png",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/AZ89A.jpg"
+ },
+ "rocket-league-ultimate-edition:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/ADMMC/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/ADMMC/spine.png",
+  "back": "https://art.gametdb.com/switch/backHQ/US/ADMMC.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/ADMMC.png",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/ADMMC.jpg"
+ },
+ "star-wars-outlaws-gold-edition:switch2": {
+  "cover": "https://images.launchbox-app.com/916ddd88-845a-4e08-af9f-47b2c9cdf97a.jpg",
+  "back": "https://images.launchbox-app.com/1294675c-7b2e-4d6a-a6d3-59089ee2b89f.jpg"
+ },
+ "the-legend-of-zelda-breath-of-the-wild:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/122ECEC5-53B8-493A-B5EC-5851FF8A4328/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/asset/71828ABC-852F-48B5-849E-A8D8BD6EBC58/spineLeft.jpg",
+  "back": "https://media.cibby.app/user-submissions/122ECEC5-53B8-493A-B5EC-5851FF8A4328/back.jpg"
+ },
+ "the-legend-of-zelda-ocarina-of-time:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_48a5518c-6ff7-44e5-a903-f878f01165c0.png",
+  "spine": "https://gamesdb-images.launchbox-app.com/r2_4a327689-b8ac-4650-a738-f0ccc720dce0.png",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_648efd32-cad1-444b-b63a-1f9f5ec776ee.jpg"
+ },
+ "the-legend-of-zelda-tears-of-the-kingdom:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/asset/0498244B-48CD-4B60-8DFD-B8268D656025/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/1FC99E0E-59B8-4288-AC26-BD32DD2BCF40/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/asset/1278D37B-556F-4550-8D18-667EE7DFB944/back.jpg"
+ },
+ "yakuza-0-director-s-cut:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_a8e89323-b241-4930-92f2-67acdf185476.jpg",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_284e1845-8d25-4df9-a3e3-bd17b9669c06.jpg"
+ },
+ "yakuza-kiwami:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_34e0d4d4-9c8f-40d8-8582-6fde2016c8cf.jpg",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_21eb944e-72b8-4ef0-8870-811c809b6707.jpg"
+ },
+ "yakuza-kiwami-2:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_d7fb09df-1959-4bfd-b6b0-be2e8f404e2a.jpg",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_c82ff6e9-5477-4298-8b07-58061fa5474a.jpg"
+ },
+ "metaphor-refantazio:switch2": {
+  "wrap": "assets/scans/metaphor-refantazio-wrap.webp"
+ },
+ "rayman-legends-retold:switch2": {
+  "wrap": "assets/scans/rayman-legends-retold-wrap.webp",
+  "cart": "assets/scans/rayman-legends-retold-cart.webp"
+ },
+ "resident-evil-7-biohazard-gold-edition:switch2": {
+  "wrap": "https://i.redd.it/c7kpve3bmepg1.jpg"
+ },
+ "lego-batman-legacy-of-the-dark-knight:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/4412B0AE-152F-400D-91D9-8E8D2CA5783B/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/4412B0AE-152F-400D-91D9-8E8D2CA5783B/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/4412B0AE-152F-400D-91D9-8E8D2CA5783B/back.jpg"
+ },
+ "little-nightmares-ii:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU56A/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU56A/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU56A/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AU56A/cart-label.png"
+ },
+ "little-nightmares-complete-edition:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AEB8A/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AEB8A/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AEB8A/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AEB8A/cart-label.png"
+ },
+ "mario-and-sonic-at-the-olympic-games-tokyo-2020:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/ARQPB/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/ARQPB/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/ARQPB/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/ARQPB/cart-label.png"
+ },
+ "phoenix-wright-ace-attorney-trilogy:switch1": {
+  "cover": "https://cdn.switch-images-julio.com/file/switch-images-julio/AN3NA/front.png",
+  "spine": "https://cdn.switch-images-julio.com/file/switch-images-julio/AN3NA/spine.png",
+  "back": "https://cdn.switch-images-julio.com/file/switch-images-julio/AN3NA/back.png",
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AN3NA/cart-label.png"
+ },
+ "mario-kart-world:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_9a903bd3-e997-4f6f-861d-d014d6bdb9d1.png",
+  "spine": "https://gamesdb-images.launchbox-app.com/r2_ae274bf9-bc5f-4f40-8410-c9e591f99ab0.png",
+  "back": "https://gamesdb-images.launchbox-app.com/r2_86c4266a-df24-40d0-94a0-c54bb8ac762a.jpg"
+ },
+ "pokemon-legends-z-a:switch2": {
+  "cover": "https://media.cibby.app/games/8c3c136c-ea2a-4d72-85f5-57e74868490a/media/98e1cf14-2fc3-475f-8f6d-679ce9748280.jpg",
+  "spine": "https://media.cibby.app/games/8c3c136c-ea2a-4d72-85f5-57e74868490a/media/aab5a032-af50-4873-ad2f-8bb4ed9c4835.jpg",
+  "back": "https://media.cibby.app/games/8c3c136c-ea2a-4d72-85f5-57e74868490a/media/fac34618-6363-498b-b8f1-f5cb7af5b8e9.jpg",
+  "cart": "https://media.cibby.app/games/8c3c136c-ea2a-4d72-85f5-57e74868490a/media/ce74d5e0-4980-462e-8b94-4cfcc6314c38.jpg",
+  "wrap": "https://media.cibby.app/games/8c3c136c-ea2a-4d72-85f5-57e74868490a/media/8cf921ab-1253-41cc-87cf-8d3aa907188e.jpg"
+ },
+ "raidou-remastered-the-mystery-of-the-soulless-army:switch2": {
+  "cover": "https://media.cibby.app/user-submissions/7E68E264-96E2-48D2-A782-16F9F0C46198/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/7E68E264-96E2-48D2-A782-16F9F0C46198/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/7E68E264-96E2-48D2-A782-16F9F0C46198/back.jpg"
+ },
+ "red-dead-redemption:switch1": {
+  "cover": "https://media.cibby.app/games/4b4e6d36-c61b-45be-a52c-7de4c72143a0/media/fe06391f-8edd-4961-bfb4-f6d842a62639-mtifxar3.jpg",
+  "spine": "https://media.cibby.app/games/4b4e6d36-c61b-45be-a52c-7de4c72143a0/media/6980a77b-ca0f-48d0-afb4-3772cdb257a6.jpg",
+  "back": "https://media.cibby.app/games/4b4e6d36-c61b-45be-a52c-7de4c72143a0/media/16bac7d7-abcb-4c3b-aad7-2bfd58eabf10.jpg",
+  "cart": "https://media.cibby.app/games/4b4e6d36-c61b-45be-a52c-7de4c72143a0/media/197ea91c-2040-4618-bef4-ef206c76304a.jpg",
+  "wrap": "https://media.cibby.app/games/4b4e6d36-c61b-45be-a52c-7de4c72143a0/media/7d1a7e47-0dda-484d-a4e4-7cbe8e411d63-mtie5fus.jpg"
+ },
+ "red-dead-redemption:switch2": {
+  "cover": "https://gamesdb-images.launchbox-app.com/r2_fc72defe-cd01-4379-bdc4-2be31fbf673b.png"
+ },
+ "resident-evil-4:switch1": {
+  "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQ78B/cart-label.png"
+ }
+}
