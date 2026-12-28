@@ -22,6 +22,10 @@ Deno.serve(async (req) => {
   }
   const client = createClient(url, anon);
   const { data, error } = await client.auth.signInWithPassword({ email, password });
-  if (error || !data.session) return fail();
+  if (error || !data.session || !data.user) return fail();
+  // Disabled members and public sign-ups with no profile get no session,
+  // whichever identifier they used.
+  const { data: prof } = await admin.from("profiles").select("disabled").eq("id", data.user.id).maybeSingle();
+  if (!prof || prof.disabled) { await admin.auth.admin.signOut(data.user.id).catch(() => {}); return fail(); }
   return json({ access_token: data.session.access_token, refresh_token: data.session.refresh_token });
 });
