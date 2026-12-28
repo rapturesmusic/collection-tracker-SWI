@@ -15,12 +15,16 @@ const CD=0.0105;
 // face is at +0.0275, 0.5mm in front of the spine — nothing overhangs.
 const CASE_Z=-0.0255, LEDGE_D=0.116, LEDGE_Z=-0.024, LIP_Z=0.031;
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
-let MAXANISO=8;
+let MAXANISO=16;
+// Shared geometry cache: tripled segment counts must not mean per-case geometry.
+const _geoCache=new Map();
+function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCache.set(k,boxGeo(w,h,d,3,3,3)); return _geoCache.get(k); }
+function planeGeo(w,h,sx=3,sy=3){ const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
-function oakTex(){ return ctex(1024,256,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
+function oakTex(){ return ctex(2048,512,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
   g.addColorStop(0,'#c49a68');g.addColorStop(.5,'#b0824f');g.addColorStop(1,'#9a6f40');x.fillStyle=g;x.fillRect(0,0,w,h);
   const r=seeded('oak'); for(let i=0;i<220;i++){ const y=r()*h; x.strokeStyle=`rgba(${90+r()*70|0},${55+r()*40|0},25,${.08+r()*.22})`;
     x.lineWidth=.6+r()*2.4; x.beginPath(); x.moveTo(0,y);
@@ -28,16 +32,16 @@ function oakTex(){ return ctex(1024,256,(x,w,h)=>{ const g=x.createLinearGradien
   for(let i=0;i<7;i++){ const kx=r()*w,ky=r()*h; for(let k=6;k>0;k--){ x.strokeStyle=`rgba(80,50,20,${.10+k*.03})`;
     x.beginPath();x.ellipse(kx,ky,k*7,k*3.2,0,0,7);x.stroke(); } }
   x.fillStyle='rgba(255,235,200,.10)'; x.fillRect(0,0,w,10); }); }
-function wallTex(dark){ return ctex(1024,640,(x,w,h)=>{ x.fillStyle=dark?'#2a251f':'#e7ddca';x.fillRect(0,0,w,h);
-  const r=seeded('wall'); for(let i=0;i<26000;i++){ const v=(dark?38:210)+r()*45|0;
-    x.fillStyle=dark?`rgba(${v+18},${v+10},${v},${.16+r()*.2})`:`rgba(${v},${v-12},${v-38},${.16+r()*.2})`; x.fillRect(r()*w,r()*h,1.6,1.6); }
+function wallTex(dark){ return ctex(2048,1280,(x,w,h)=>{ x.fillStyle=dark?'#2a251f':'#e7ddca';x.fillRect(0,0,w,h);
+  const r=seeded('wall'); for(let i=0;i<78000;i++){ const v=(dark?38:210)+r()*45|0;
+    x.fillStyle=dark?`rgba(${v+18},${v+10},${v},${.16+r()*.2})`:`rgba(${v},${v-12},${v-38},${.16+r()*.2})`; x.fillRect(r()*w,r()*h,3.2,3.2); }
   for(let i=0;i<26;i++){ const gx=r()*w,gy=r()*h,gr=60+r()*190,gg=x.createRadialGradient(gx,gy,0,gx,gy,gr);
     gg.addColorStop(0,dark?`rgba(0,0,0,${.10+r()*.10})`:`rgba(190,170,140,${.05+r()*.06})`);gg.addColorStop(1,'rgba(190,170,140,0)');
     x.fillStyle=gg;x.fillRect(gx-gr,gy-gr,gr*2,gr*2); }
   const v=x.createRadialGradient(w/2,h/2,h*.35,w/2,h/2,w*.72);
   v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,dark?'rgba(0,0,0,.45)':'rgba(74,58,38,.28)');x.fillStyle=v;x.fillRect(0,0,w,h); }); }
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
-function spineTex(g){ const s2=isS2(g); return ctex(96,1024,(x,w,h)=>{
+function spineTex(g){ const s2=isS2(g); return ctex(192,2048,(x,w0,h0)=>{ x.scale(2,2); const w=96,h=1024;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'rgba(255,255,255,.16)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
   x.fillStyle=s2?'#fff':'#e60012'; x.beginPath(); if(x.roundRect)x.roundRect(18,16,w-36,64,10); else x.rect(18,16,w-36,64); x.fill();
@@ -50,7 +54,7 @@ function spineTex(g){ const s2=isS2(g); return ctex(96,1024,(x,w,h)=>{
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-function faceTex(g,kind,img){ const s2=isS2(g); return ctex(512,832,(x,w,h)=>{
+function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=>{ x.scale(2,2); const w=512,h=832;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -88,18 +92,18 @@ function loadImg(url){ return new Promise((res,rej)=>{ const img=new Image();
 async function applyScans(g,front,back,spineMats){
   const scan=await scanFor(g).catch(()=>null);
   if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
-    if(url){ try{ const img=await loadImg(textureUrl(url,900));
+    if(url){ try{ const img=await loadImg(textureUrl(url,1400));
       front.map=faceTex(g,'front',img); front.needsUpdate=true; }catch(e){} }
     return; }
   const jobs=[];
   const setFace=(mat,url,region)=>{ if(!url)return;
     jobs.push(loadImg(textureUrl(url,900)).then(img=>{
-      mat.map=scanTex(img,624,1020,region); mat.needsUpdate=true; }).catch(()=>{})); };
+      mat.map=scanTex(img,936,1530,region); mat.needsUpdate=true; }).catch(()=>{})); };
   setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
   setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
   const spineUrl=scan.spine||scan.wrap;
-  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?300:1400)).then(img=>{
-    const t=scanTex(img,128,1024,scan.spine?null:WRAP.spine);
+  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?450:2100)).then(img=>{
+    const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
     spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); }).catch(()=>{}));
   await Promise.all(jobs);
 }
@@ -118,13 +122,13 @@ function roundedShellGeo(){
   sh.lineTo(-w,CH/2); sh.absarc(-w,h,r,Math.PI/2,Math.PI);
   sh.lineTo(-CW/2,-h); sh.absarc(-w,-h,r,Math.PI,Math.PI*1.5);
   const geo=new THREE.ExtrudeGeometry(sh,{depth:CD-0.0024,bevelEnabled:true,
-    bevelThickness:0.0012,bevelSize:0.0011,bevelSegments:2,curveSegments:6});
+    bevelThickness:0.0012,bevelSize:0.0011,bevelSegments:6,curveSegments:18,steps:3});
   geo.translate(0,0,-(CD-0.0024)/2); return geo;
 }
 let _shellGeo,_plasticTex,_shellMats,_detailMats;
 function plasticTex(){ if(_plasticTex)return _plasticTex;
-  _plasticTex=ctex(256,256,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
-    const r=seeded('plastic'); for(let i=0;i<9000;i++){ const v=110+r()*40|0;
+  _plasticTex=ctex(512,512,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
+    const r=seeded('plastic'); for(let i=0;i<27000;i++){ const v=110+r()*40|0;
       x.fillStyle=`rgb(${v},${v},${v})`; x.fillRect(r()*w,r()*h,1.3,1.3); }
     for(let i=0;i<40;i++){ x.strokeStyle=`rgba(150,150,150,${.05+r()*.08})`;
       x.beginPath(); const y=r()*h; x.moveTo(0,y); x.lineTo(w,y+(r()-.5)*8); x.stroke(); } });
@@ -150,11 +154,11 @@ function buildCase(g,front,back,spineMat){
   const s2=isS2(g), M=shellMats(s2), grp=new THREE.Group();
   _shellGeo??=roundedShellGeo();
   // Paper insert, inset inside shell; edges are paper, never spine print.
-  const insert=new THREE.Mesh(new THREE.BoxGeometry(CW-0.0012,CH-0.0012,CD-0.0028),
+  const insert=new THREE.Mesh(boxGeo(CW-0.0012,CH-0.0012,CD-0.0028),
     [M.paper,M.paper,M.paper,M.paper,front,back]);
   insert.castShadow=insert.receiveShadow=true; grp.add(insert);
   // Printed spine insert on spine edge only.
-  const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD-0.0012,CH-0.0012),spineMat);
+  const spine=new THREE.Mesh(planeGeo(CD-0.0012,CH-0.0012,3,24),spineMat);
   spine.rotation.y=-Math.PI/2; spine.position.x=-(CW-0.0012)/2-0.0001; grp.add(spine);
   // Translucent rounded shell over everything.
   const shell=new THREE.Mesh(_shellGeo,M.shell); shell.renderOrder=4; grp.add(shell);
@@ -162,32 +166,32 @@ function buildCase(g,front,back,spineMat){
     m.position.set(x,y,z); m.rotation.z=rz; m.rotation.x=rx; m.renderOrder=5; grp.add(m); return m; };
   // Perimeter rim (front+back lips of the plastic tray).
   for(const zc of [CD/2-0.0011,-CD/2+0.0011]){
-    add(new THREE.BoxGeometry(CW-0.002,0.0016,0.0022),M.rim,0,CH/2-0.0008,zc);
-    add(new THREE.BoxGeometry(CW-0.002,0.0016,0.0022),M.rim,0,-CH/2+0.0008,zc);
-    add(new THREE.BoxGeometry(0.0016,CH-0.002,0.0022),M.rim,-CW/2+0.0008,0,zc);
-    add(new THREE.BoxGeometry(0.0016,CH-0.002,0.0022),M.rim,CW/2-0.0008,0,zc);
+    add(boxGeo(CW-0.002,0.0016,0.0022),M.rim,0,CH/2-0.0008,zc);
+    add(boxGeo(CW-0.002,0.0016,0.0022),M.rim,0,-CH/2+0.0008,zc);
+    add(boxGeo(0.0016,CH-0.002,0.0022),M.rim,-CW/2+0.0008,0,zc);
+    add(boxGeo(0.0016,CH-0.002,0.0022),M.rim,CW/2-0.0008,0,zc);
   }
   // Spine hinge: thicker shell strip + three hinge knuckles.
-  add(new THREE.BoxGeometry(0.0018,CH-0.004,CD-0.001),M.rim,-CW/2+0.0009,0,0);
-  const knuckle=new THREE.CylinderGeometry(0.0016,0.0016,0.018,10);
+  add(boxGeo(0.0018,CH-0.004,CD-0.001),M.rim,-CW/2+0.0009,0,0);
+  const knuckle=_geoCache.get('knuckle')||_geoCache.set('knuckle',new THREE.CylinderGeometry(0.0016,0.0016,0.018,30,3)).get('knuckle');
   for(const y of [-CH*0.32,0,CH*0.32]) add(knuckle,M.rim,-CW/2+0.0008,y,0);
   // Opening edge (+x): two shell lips with a dark centre seam + thumb notch.
-  add(new THREE.BoxGeometry(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,CD*0.27);
-  add(new THREE.BoxGeometry(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,-CD*0.27);
-  add(new THREE.BoxGeometry(0.0012,CH-0.01,0.0016),M.seam,CW/2-0.0006,0,0);
-  add(new THREE.BoxGeometry(0.0016,0.02,0.004),M.seam,CW/2-0.0008,0,0);
+  add(boxGeo(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,CD*0.27);
+  add(boxGeo(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,-CD*0.27);
+  add(boxGeo(0.0012,CH-0.01,0.0016),M.seam,CW/2-0.0006,0,0);
+  add(boxGeo(0.0016,0.02,0.004),M.seam,CW/2-0.0008,0,0);
   // Top/bottom edges: seam groove along centre + two clasps near opening.
   for(const yc of [CH/2-0.0007,-CH/2+0.0007]){
-    add(new THREE.BoxGeometry(CW-0.01,0.0014,0.0016),M.seam,0,yc,0);
+    add(boxGeo(CW-0.01,0.0014,0.0016),M.seam,0,yc,0);
     for(const xc of [CW*0.18,CW*0.38])
-      add(new THREE.BoxGeometry(0.012,0.0022,CD*0.55),M.rim,xc,yc,0);
+      add(boxGeo(0.012,0.0022,CD*0.55),M.rim,xc,yc,0);
   }
   // Shallow channel lines front/back near spine (moulded detail).
   for(const zc of [CD/2+0.0002,-CD/2-0.0002])
-    add(new THREE.BoxGeometry(0.0006,CH-0.02,0.0004),M.rim,-CW/2+0.0035,0,zc);
+    add(boxGeo(0.0006,CH-0.02,0.0004),M.rim,-CW/2+0.0035,0,zc);
   return grp;
 }
-function envTexture(dark){ const t=ctex(512,256,(x,w,h)=>{
+function envTexture(dark){ const t=ctex(1024,512,(x,w,h)=>{
     const gr=x.createLinearGradient(0,0,0,h);
     gr.addColorStop(0,dark?'#4a4238':'#fff6e6'); gr.addColorStop(.55,dark?'#241f1a':'#d8cbb2');
     gr.addColorStop(1,dark?'#100e0c':'#8a7a63'); x.fillStyle=gr; x.fillRect(0,0,w,h);
@@ -216,8 +220,9 @@ async function buildShelf(container, games, onInfo, initialAngle){
     <div id="shelfInfo">Tap a case to pull it out. Drag or flick to spin.</div></div>`;
   const wrapEl=container.querySelector('#shelfWrap'), info=container.querySelector('#shelfInfo');
   const renderer=new THREE.WebGLRenderer({antialias:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
-  MAXANISO=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
+  MAXANISO=Math.min(16,renderer.capabilities.getMaxAnisotropy());
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
@@ -228,12 +233,12 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
   scene.add(new THREE.HemisphereLight(0xfff4e0,dark?0x2a241c:0x8a7a63,dark?0.45:0.85));
   const key=new THREE.DirectionalLight(0xffe9c4,dark?1.5:2.4); key.position.set(0.55,0.85,0.9);
-  key.castShadow=true; key.shadow.mapSize.set(2048,2048);
+  key.castShadow=true; key.shadow.mapSize.set(coarse?2048:4096,coarse?2048:4096); key.shadow.normalBias=0.0006;
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3;key.shadow.bias=-0.0004;key.shadow.radius=4;
   scene.add(key);
   const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.3:0.55); fill.position.set(-0.8,0.25,0.7); scene.add(fill);
-  const wall=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
+  const wall=new THREE.Mesh(planeGeo(4.4,2.6,24,16),
     new THREE.MeshStandardMaterial({map:wallTex(dark),roughness:.96}));
   wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
   const rows=games.length<=12?1:(games.length>72?3:2);
@@ -246,20 +251,20 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   const steel=new THREE.MeshStandardMaterial({color:0x232120,roughness:.45,metalness:.72});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),oak);
+    const ledge=new THREE.Mesh(boxGeo(secW,0.016,LEDGE_D),oak);
     ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
-    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
+    const lip=new THREE.Mesh(boxGeo(secW,0.026,0.007),oak);
     lip.position.set(secX,baseY+0.005,LIP_Z); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
-    const endL=new THREE.Mesh(new THREE.BoxGeometry(0.007,0.026,LEDGE_D),oakDark);
+    const endL=new THREE.Mesh(boxGeo(0.007,0.026,LEDGE_D),oakDark);
     endL.position.set(secX-secW/2+0.0035,baseY+0.005,LEDGE_Z); scene.add(endL);
     const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
     const nB=Math.max(2,Math.round(secW/0.22)+1);
     for(let b=0;b<nB;b++){ const bx=secX-secW/2+0.045+b*(secW-0.09)/(nB-1);
-      const plate=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.11,0.005),steel);
+      const plate=new THREE.Mesh(boxGeo(0.026,0.11,0.005),steel);
       plate.position.set(bx,baseY-0.062,-0.080); plate.castShadow=true; scene.add(plate);
-      const strut=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.005,0.12),steel);
+      const strut=new THREE.Mesh(boxGeo(0.02,0.005,0.12),steel);
       strut.position.set(bx,baseY-0.05,-0.03); strut.rotation.x=-0.72; strut.castShadow=true; scene.add(strut);
-      const foot=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.005,0.11),steel);
+      const foot=new THREE.Mesh(boxGeo(0.026,0.005,0.11),steel);
       foot.position.set(bx,baseY-0.0185,LEDGE_Z); scene.add(foot); } }
   const cases=[];
   games.forEach((g,i)=>{
@@ -282,7 +287,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
     scene.add(pivot); cases.push(pivot);
     applyScans(g,front,back,[spineMat]);
   });
-  const dim=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
+  const dim=new THREE.Mesh(planeGeo(4.4,2.6,24,16),
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
   scene.add(dim);
   let pulled=null,rotY=0,rotX=0,vel=0,dragging=false,lastX=0,lastY=0,lastT=0,moved=0;
