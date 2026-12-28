@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-fix8';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-visual1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -7,6 +7,7 @@ import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-fix8';
 // small info box. Print is unlit; the dim plane always tracks BEHIND the
 // pulled case's rotated extent (no diagonal line across the case).
 const CW=0.105,CH=0.17;
+const FOV=25; // longer lens: flatter, less perspective stretch at shelf edges
 const CD=0.0105;
 // Shelf geometry (metres, both angles): wall face z=-0.085. A spine-out case
 // occupies CW (105mm) of depth. Case centre z=CASE_Z puts its back at
@@ -208,6 +209,32 @@ function slabGeo(w,h,d,corner,bevel){
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
+// Shelf board/lip: box with a real 2.5mm bevel on every long edge.
+// Extruded rounded rect (x-y) along z; bevel chamfers the front/back
+// perimeter, so the top-front and bottom-front long edges are bevelled
+// 2.5mm while the flat underside still meets the brackets flush.
+// UVs are rebuilt per dominant normal so the oak grain runs along x on
+// the top and front faces (ExtrudeGeometry's raw UVs are in metres).
+function bevelBoxGeo(w,h,d,bevel=0.0025){
+  const k=`bb${w},${h},${d},${bevel}`;
+  if(_geoCache.has(k))return _geoCache.get(k);
+  const b=Math.min(bevel,h/2-0.0002,d/2-0.0002);
+  const depth=Math.max(0.0004,d-2*b);
+  const geo=new THREE.ExtrudeGeometry(
+    roundedRectShape(w-2*b,h-2*b,Math.min(b,h/2-b)),
+    {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b,
+     bevelSegments:4,curveSegments:8,steps:1});
+  geo.translate(0,0,-depth/2); geo.computeVertexNormals();
+  const pos=geo.attributes.position, nor=geo.attributes.normal, uv=geo.attributes.uv;
+  for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    const ax=Math.abs(nor.getX(i)),ay=Math.abs(nor.getY(i)),az=Math.abs(nor.getZ(i));
+    if(ay>=ax&&ay>=az) uv.setXY(i,x/w+0.5,(z/d+0.5)*0.9);        // top/bottom
+    else if(az>=ax) uv.setXY(i,x/w+0.5,y/h+0.5);                  // front/back grain band via map repeat
+    else uv.setXY(i,z/d+0.5,y/h+0.5);                             // ends
+  }
+  _geoCache.set(k,geo); return geo;
+}
 // Tray frame (front/back): opening-side border strip ONLY. The
 // top/bottom margins are the closed shell caps themselves (their front
 // faces are the border there), and on the spine (-x) side there is no
@@ -378,17 +405,17 @@ function shellMats(s2){ _shellMats??={};
   // window into a single broad highlight that slides across the cover
   // as the case turns, instead of a sharp glare streak.
   const sleeve=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.028,
-    roughness:0.055, metalness:0, clearcoat:1, clearcoatRoughness:0.07,
-    ior:1.5, envMapIntensity:1.7, specularIntensity:1.15, depthWrite:false,
+    color:0xffffff, transparent:true, opacity:0.04,
+    roughness:0.11, metalness:0, clearcoat:1, clearcoatRoughness:0.14,
+    ior:1.5, envMapIntensity:2.0, specularIntensity:1.25, depthWrite:false,
     side:THREE.FrontSide});
   // Selected (pulled) case: FROSTED plastic, no transmission at all.
   // Ends are milky clear (S1) / solid translucent red (S2), near-opaque
   // with high roughness, so no sharp shapes from behind show through.
   const sleeveTx=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.035,
-    roughness:0.045, metalness:0, clearcoat:1, clearcoatRoughness:0.06,
-    ior:1.5, envMapIntensity:2.1, specularIntensity:1.2, depthWrite:false,
+    color:0xffffff, transparent:true, opacity:0.05,
+    roughness:0.10, metalness:0, clearcoat:1, clearcoatRoughness:0.13,
+    ior:1.5, envMapIntensity:2.3, specularIntensity:1.3, depthWrite:false,
     side:THREE.FrontSide});
   const frameTx=new THREE.MeshPhysicalMaterial({
     color:s2?0xd8002a:0xf2f4f2, transparent:true, opacity:s2?0.88:0.72,
@@ -571,10 +598,22 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const fpsMode=new URLSearchParams(location.search).has('fps');
   let fpsEl=null;
   if(fpsMode){ fpsEl=document.createElement('div'); fpsEl.id='shelfFps';
-    fpsEl.style.cssText='position:absolute;left:8px;bottom:8px;z-index:9;background:rgba(20,18,14,.82);color:#f2ead8;font:12px "IBM Plex Mono",monospace;padding:5px 8px;border-radius:4px;pointer-events:none';
+    fpsEl.style.cssText='position:absolute;left:8px;top:8px;z-index:9;background:rgba(20,18,14,.82);color:#f2ead8;font:12px "IBM Plex Mono",monospace;padding:5px 8px;border-radius:4px;pointer-events:none';
     wrapEl.appendChild(fpsEl); }
-  const renderer=new THREE.WebGLRenderer({antialias:true});
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
+  let renderer=null;
+  try{ renderer=new THREE.WebGLRenderer({antialias:true});
+    if(!renderer.getContext()) throw new Error('no context');
+  }catch(e){ renderer=null; }
+  if(!renderer){
+    const fail=document.createElement('div');
+    fail.style.cssText='position:absolute;inset:0;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--shelfbg);color:var(--ink);z-index:12';
+    fail.innerHTML='<p style="margin:0;max-width:340px">The 3D shelf could not start — WebGL is unavailable in this browser.</p>';
+    const rb=document.createElement('button'); rb.textContent='Retry';
+    rb.onclick=()=>location.reload(); fail.appendChild(rb); wrapEl.appendChild(fail);
+    info.textContent='3D shelf unavailable.';
+    return {setAngle(){},setTheme(){},dispose(){ wrapEl.remove(); }};
+  }
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
   MAXANISO=renderer.capabilities.getMaxAnisotropy();
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.VSMShadowMap;
@@ -583,13 +622,13 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   wrapEl.appendChild(renderer.domElement);
   let dark=document.documentElement.dataset.theme==='dark';
   const scene=new THREE.Scene(); scene.background=new THREE.Color(dark?0x2e2a24:0xaca396);
-  scene.fog=new THREE.Fog(dark?0x2e2a24:0xaca396,1.6,3.4);
+  scene.fog=new THREE.Fog(dark?0x2e2a24:0xaca396,2.4,5.0);
   const pmrem=new THREE.PMREMGenerator(renderer);
   const envCache={};
   const envFor=d=>{ envCache[d]??=pmrem.fromEquirectangular(envTexture(d,!coarse)).texture; // 4096x2048 desktop, 2048x1024 mobile
     return envCache[d]; };
   scene.environment=envFor(dark);
-  const camera=new THREE.PerspectiveCamera(38,1,0.05,4);
+  const camera=new THREE.PerspectiveCamera(FOV,1,0.05,8);
   const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x3a332a:0x9a8b74,dark?0.7:0.95);
   scene.add(hemi);
   // Large soft key from the upper left (matches env window).
@@ -613,10 +652,10 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     new THREE.MeshStandardMaterial({map:wallCache[dark].map,
       normalMap:wallCache[dark].normalMap,normalScale:new THREE.Vector2(0.4,0.4),
       roughness:.94,vertexColors:true}));
-  wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
+  wall.position.z=-0.085; wall.receiveShadow=false; scene.add(wall); // fake AO grounds cases; real wall shadow blobs at 25deg
   const rows=games.length<=12?1:(games.length>72?3:2);
   const perRow=Math.max(1,Math.ceil(games.length/rows)||1);
-  const gap=0.0035, pitch=CD+gap;
+  const gap=0.0016, pitch=CD+gap; // packed close, real shelf spacing
   const rowGap=0.215, topY=(rows-1)*rowGap/2;
   const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
   const contentH=(rows-1)*rowGap+CH+0.105;
@@ -628,15 +667,16 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const oakTop=oakMaterial(r,false,shelfW,dark);
     const oakFront=oakMaterial(r,true,shelfW,dark);
     oakMatsAll.push(oakTop,oakFront);
-    const ledgeMats=[oakFront,oakFront,oakTop,oakFront,oakFront,oakFront];
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),ledgeMats);
+    const ledge=new THREE.Mesh(bevelBoxGeo(secW,0.016,LEDGE_D,0.0025),oakFront);
     ledge.position.set(secX,baseY-0.008,LEDGE_Z);
     ledge.receiveShadow=true; // no self-cast: VSM acne stripes on front
     scene.add(ledge);
-    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),ledgeMats);
-    lip.position.set(secX,baseY+0.005,LIP_Z); lip.receiveShadow=true; scene.add(lip);
-    const endL=new THREE.Mesh(boxGeo(0.007,0.026,LEDGE_D),oakDark);
-    endL.position.set(secX-secW/2+0.0035,baseY+0.005,LEDGE_Z); scene.add(endL);
+    // Front lip lowered: top only 5mm above the case bottoms, so the
+    // publisher logos at the bottom of the spines stay visible.
+    const lip=new THREE.Mesh(bevelBoxGeo(secW,0.014,0.007,0.0025),oakFront);
+    lip.position.set(secX,baseY-0.002,LIP_Z); lip.receiveShadow=true; scene.add(lip);
+    const endL=new THREE.Mesh(boxGeo(0.007,0.014,LEDGE_D),oakDark);
+    endL.position.set(secX-secW/2+0.0035,baseY-0.002,LEDGE_Z); scene.add(endL);
     const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
     // Brackets live entirely in the 29mm gap under the ledge (above the
     // row below's case tops at baseY-0.045) and against the wall, so
@@ -660,7 +700,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
         const edge=Math.min(cell,1-cell);
         const between=Math.pow(Math.max(0,1-edge/0.16),2)*0.5;
         const bottom=Math.pow(Math.max(0,1-v/0.30),2)*0.45;
-        const a=Math.min(0.72,between+bottom);
+        const fade=Math.min(1,Math.min(u,1-u)/0.06)*Math.min(1,Math.min(v,1-v)/0.10);
+        const a=Math.min(0.72,between+bottom)*fade;
         const o=(yy*w+xx)*4;
         img.data[o]=18; img.data[o+1]=14; img.data[o+2]=10; img.data[o+3]=a*255; }
       x.putImageData(img,0,0); });
@@ -687,7 +728,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const row=Math.floor(i/perRow), col=i%perRow;
     const inRow=Math.min(perRow,games.length-row*perRow);
     const x0=-((inRow-1)*pitch)/2;
-    const lean=(rng()-.5)*0.04;
+    const lean=(rng()-.5)*0.016;
     const baseY=topY-row*rowGap-CH/2;
     const pivot=new THREE.Group();
     mesh.rotation.y=Math.PI/2; mesh.position.y=CH/2; pivot.add(mesh);
@@ -701,6 +742,76 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const dim=new THREE.Mesh(planeGeo(4.4,2.6,24,16),
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
   scene.add(dim);
+  // Soft shadow cast behind the pulled case onto the shelf behind it.
+  const shadowTex=ctex(256,384,(x,w,h)=>{
+    const g=x.createRadialGradient(w/2,h/2,10,w/2,h/2,w*0.62);
+    g.addColorStop(0,'rgba(12,9,6,0.85)'); g.addColorStop(0.55,'rgba(12,9,6,0.45)');
+    g.addColorStop(1,'rgba(12,9,6,0)');
+    x.save(); x.translate(w/2,h/2); x.scale(1,h/w); x.translate(-w/2,-w/2);
+    x.fillStyle=g; x.fillRect(0,-h,w,h*2); x.restore(); });
+  const shadowMesh=new THREE.Mesh(planeGeo(0.20,0.27,1,1),
+    new THREE.MeshBasicMaterial({map:shadowTex,transparent:true,opacity:0,depthWrite:false}));
+  shadowMesh.renderOrder=2; shadowMesh.visible=false; scene.add(shadowMesh);
+  // Window reflection: one soft angled highlight band (~17% strength)
+  // attached to the pulled case; its texture offset slides it across
+  // the cover as the case turns. Front and back planes, gloss only.
+  const hlTex=ctex(512,512,(x,w,h)=>{
+    x.clearRect(0,0,w,h);
+    const g=x.createLinearGradient(0,0,w,h*0.35); // angled band
+    g.addColorStop(0,'rgba(255,252,244,0)');
+    g.addColorStop(0.38,'rgba(255,252,244,0)');
+    g.addColorStop(0.50,'rgba(255,252,244,1)');
+    g.addColorStop(0.62,'rgba(255,252,244,0)');
+    g.addColorStop(1,'rgba(255,252,244,0)');
+    x.fillStyle=g; x.fillRect(0,0,w,h); });
+  hlTex.wrapS=THREE.ClampToEdgeWrapping;
+  const hlMat=()=>new THREE.MeshBasicMaterial({map:hlTex.clone(),
+    transparent:true,opacity:0.17,depthWrite:false});
+  const highlight=new THREE.Group();
+  const hlF=new THREE.Mesh(planeGeo(0.099,0.161,1,1),hlMat());
+  hlF.position.z=0.00528; hlF.renderOrder=7; highlight.add(hlF);
+  const hlB=new THREE.Mesh(planeGeo(0.099,0.161,1,1),hlMat());
+  hlB.position.z=-0.00528; hlB.rotation.y=Math.PI; hlB.renderOrder=7; highlight.add(hlB);
+  hlF.material.map.needsUpdate=true; hlB.material.map.needsUpdate=true;
+  // Background blur (desktop only; phones keep the dim plane): render
+  // the shelf without the pulled case to a target, composite it back
+  // blurred, then draw the pulled case sharp on top.
+  let blurRT=null, blurAmt=0;
+  const blurScene=new THREE.Scene();
+  const blurCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+  const blurMat=new THREE.ShaderMaterial({
+    uniforms:{tD:{value:null},res:{value:new THREE.Vector2(1,1)},rad:{value:0}},
+    vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+    fragmentShader:`varying vec2 vUv; uniform sampler2D tD; uniform vec2 res; uniform float rad;
+      void main(){ vec2 px=rad/res; vec4 c=texture2D(tD,vUv)*0.20;
+        for(int i=0;i<16;i++){ float a=float(i)*2.39996; float r=sqrt((float(i)+0.5)/16.0);
+          c+=texture2D(tD,vUv+vec2(cos(a),sin(a))*px*r)*0.05; }
+        gl_FragColor=c; }`,
+    depthTest:false,depthWrite:false});
+  blurScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),blurMat));
+  function renderFrame(focus){
+    const useBlur=!coarse&&focus&&blurAmt>0.02;
+    if(!useBlur){ shadowMesh.visible=!!focus; renderer.render(scene,camera); return; }
+    const size=renderer.getDrawingBufferSize(new THREE.Vector2());
+    if(!blurRT||blurRT.width!==size.x||blurRT.height!==size.y){
+      blurRT?.dispose();
+      blurRT=new THREE.WebGLRenderTarget(size.x,size.y,{samples:4}); }
+    focus.visible=false; shadowMesh.visible=true;
+    renderer.setRenderTarget(blurRT); renderer.render(scene,camera);
+    renderer.setRenderTarget(null);
+    focus.visible=true; shadowMesh.visible=false;
+    blurMat.uniforms.tD.value=blurRT.texture;
+    blurMat.uniforms.res.value.copy(size);
+    blurMat.uniforms.rad.value=9*blurAmt*renderer.getPixelRatio();
+    renderer.autoClear=true; renderer.render(blurScene,blurCam);
+    // Pulled case sharp on top; lights stay, everything else hides.
+    const hidden=[];
+    for(const o of scene.children){ if(o!==focus&&o.visible&&!o.isLight){ o.visible=false; hidden.push(o); } }
+    renderer.autoClear=false; renderer.clearDepth();
+    renderer.render(scene,camera);
+    renderer.autoClear=true;
+    for(const o of hidden) o.visible=true;
+  }
   let pulled=null,rotY=0,rotX=0,vel=0,dragging=false,lastX=0,lastY=0,lastT=0,moved=0;
   let camZ=1,panX=0,panY=0; const pointers=new Map(); let pinchD=0;
   // Render only when something moves: dirty flag + animation state.
@@ -709,9 +820,25 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   function requestRender(){ dirty=true;
     if(!raf) raf=requestAnimationFrame(animate); }
   _requestRender=requestRender;
+  // Fit the WHOLE shelf with a margin on every side at the 25deg lens.
+  // Solved numerically: project the shelf bounding box (both camera
+  // angles, Angle 1's offset included) and binary-search the distance
+  // where every corner sits inside NDC +-0.92 (4% margin each side).
+  function fitFor(aspect,ang){
+    const cam=new THREE.PerspectiveCamera(FOV,aspect,0.05,8);
+    const ox=ang===2?0:0.16, oy=ang===2?0:0.10;
+    const corners=[];
+    for(const x of [-shelfW/2,shelfW/2]) for(const y of [-contentH/2,contentH/2])
+      for(const z of [-0.085,0.038]) corners.push(new THREE.Vector3(x,y,z));
+    const fits=z=>{ cam.position.set(z*ox,z*oy,z); cam.lookAt(0,0,0);
+      cam.updateMatrixWorld(); cam.updateProjectionMatrix();
+      return corners.every(c=>{ const v=c.clone().project(cam);
+        return Math.abs(v.x)<=0.92&&Math.abs(v.y)<=0.92; }); };
+    let lo=0.25,hi=4; if(fits(lo)) return lo;
+    for(let i=0;i<28;i++){ const mid=(lo+hi)/2; fits(mid)?hi=mid:lo=mid; }
+    return hi; }
   function fitZ(){ const a=wrapEl.clientWidth/Math.max(1,wrapEl.clientHeight);
-    const tan=Math.tan(THREE.MathUtils.degToRad(19));
-    return Math.max((shelfW/2+0.012)/(tan*a),(contentH/2+0.012)/tan,0.4); }
+    return Math.max(fitFor(a,1),fitFor(a,2)); }
   let baseZ=1; camZ=1;
   const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
   function resize(){ requestRender(); const availW=container.clientWidth||wrapEl.clientWidth; if(!availW)return;
@@ -730,11 +857,13 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     for(const [m,kind] of mesh.children[0].userData.plastic||[])
       m.material=selected?M[kind+'Tx']:M[kind]; }
   function pull(mesh){ if(pulled&&pulled!==mesh) putBack(true); pulled=mesh; requestRender(); rotY=0;rotX=0;vel=0;
+    mesh.children[0].add(highlight);
     setPlastic(mesh,true); // frosted plastic on selected case only
     const g=mesh.userData.game;
     info.innerHTML=`<b>${g.title}</b><br>${g.series||''} · ${isS2(g)?'Switch 2':'Switch'}<br><span class="mut">Drag or flick to spin · tap case to put back</span>`;
     onInfo?.(g); }
   function putBack(snap){ if(!pulled)return; const m=pulled; pulled=null; requestRender(); setPlastic(m,false);
+    highlight.removeFromParent();
     if(snap){ m.position.copy(m.userData.home); m.rotation.set(0,0,m.userData.lean); m.children[0].position.y=CH/2; }
     else { m.rotation.y=Math.atan2(Math.sin(m.rotation.y),Math.cos(m.rotation.y)); m.userData.returning=true; }
     dim.material.opacity=0; info.textContent='Tap a case to pull it out. Drag or flick to spin.'; }
@@ -746,7 +875,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   el.addEventListener('pointermove',e=>{ if(!pointers.has(e.pointerId))return; requestRender();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pointers.size===2){ const p=[...pointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
-      if(pinchD) camZ=THREE.MathUtils.clamp(camZ*pinchD/d,0.34,baseZ*1.7); pinchD=d; moved+=4; return; }
+      if(pinchD) camZ=THREE.MathUtils.clamp(camZ*pinchD/d,0.45,baseZ*1.7); pinchD=d; moved+=4; return; }
     if(!dragging)return;
     const dx=e.clientX-lastX,dy=e.clientY-lastY,now=performance.now(),dt=Math.max(1,now-lastT);
     moved+=Math.abs(dx)+Math.abs(dy);
@@ -766,14 +895,29 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       else if(pulled) putBack(); }
     if(Math.abs(vel)<0.35) vel=0; }
   el.addEventListener('pointerup',endPointer); el.addEventListener('pointercancel',endPointer);
+  // WebGL context lost: message + Retry, never an empty box.
+  const ctxOverlay=document.createElement('div');
+  ctxOverlay.style.cssText='position:absolute;inset:0;display:none;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:24px;background:var(--shelfbg);color:var(--ink);z-index:12';
+  ctxOverlay.innerHTML='<p style="margin:0;max-width:340px">The 3D shelf lost its graphics context.</p>';
+  const ctxRetry=document.createElement('button'); ctxRetry.textContent='Retry';
+  ctxOverlay.appendChild(ctxRetry); wrapEl.appendChild(ctxOverlay);
+  el.addEventListener('webglcontextlost',e=>{ e.preventDefault();
+    ctxOverlay.style.display='flex'; });
+  el.addEventListener('webglcontextrestored',()=>{ ctxOverlay.style.display='none';
+    blurRT?.dispose(); blurRT=null; resize(); requestRender(); });
+  ctxRetry.onclick=()=>{ let restored=false;
+    const onR=()=>{ restored=true; };
+    el.addEventListener('webglcontextrestored',onR,{once:true});
+    try{ renderer.forceContextRestore(); }catch(e){}
+    setTimeout(()=>{ if(!restored) location.reload(); },1500); };
   el.addEventListener('wheel',e=>{ e.preventDefault();
-    camZ=THREE.MathUtils.clamp(camZ+e.deltaY*0.0011,0.34,baseZ*1.7); requestRender(); },{passive:false});
+    camZ=THREE.MathUtils.clamp(camZ+e.deltaY*0.0014,0.45,baseZ*1.7); requestRender(); },{passive:false});
   const step=d=>{ if(!cases.length)return; const i=pulled?pulled.userData.index:-1;
     pull(cases[(i+d+cases.length)%cases.length]); };
   container.querySelector('#shPrev').onclick=()=>step(-1);
   container.querySelector('#shNext').onclick=()=>step(1);
-  container.querySelector('#shZoomIn').onclick=()=>{camZ=Math.max(0.34,camZ-0.14);requestRender();};
-  container.querySelector('#shZoomOut').onclick=()=>{camZ=Math.min(baseZ*1.7,camZ+0.14);requestRender();};
+  container.querySelector('#shZoomIn').onclick=()=>{camZ=Math.max(0.45,camZ-0.18);requestRender();};
+  container.querySelector('#shZoomOut').onclick=()=>{camZ=Math.min(baseZ*1.7,camZ+0.18);requestRender();};
   container.querySelector('#shReset').onclick=()=>{camZ=baseZ;panX=panY=0;putBack();requestRender();};
   container.querySelector('#shFull').onclick=()=>{ if(document.fullscreenElement)document.exitFullscreen();
     else (wrapEl.requestFullscreen?.()||Promise.reject()).catch(()=>wrapEl.classList.toggle('immersive'));
@@ -812,7 +956,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
           m.rotation.set(0,0,m.userData.lean); m.userData.returning=false; } } }
     if(pulled){ if(!dragging&&vel){ rotY+=vel*dt; vel*=Math.exp(-1.15*dt); if(Math.abs(vel)<0.02)vel=0; }
       pulled.children[0].position.y+=(0-pulled.children[0].position.y)*0.16;
-      const pTarget=new THREE.Vector3(0,0.01,Math.max(0.30,camZ*0.42));
+      const pTarget=new THREE.Vector3(0,0.01,Math.max(0.46,camZ*0.42));
       pulled.position.lerp(pTarget,0.16);
       if(pulled.position.distanceTo(pTarget)<0.0008) pulled.position.copy(pTarget);
       else moving=true;
@@ -820,10 +964,22 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       pulled.rotation.set(rotX,rotY-Math.PI/2,0);
       const extent=Math.abs(Math.sin(rotY))*CW/2+Math.abs(Math.cos(rotY))*CD/2;
       dim.position.z=pulled.position.z-extent-0.025;
-      dim.material.opacity+=(0.44-dim.material.opacity)*0.15;
-      if(Math.abs(0.44-dim.material.opacity)>0.005) moving=true; }
+      const dimT=coarse?0.44:0.14; // desktop: blur does the work, less darkening
+      dim.material.opacity+=(dimT-dim.material.opacity)*0.15;
+      if(Math.abs(dimT-dim.material.opacity)>0.005) moving=true;
+      shadowMesh.position.set(0.012,-0.005,dim.position.z+0.002);
+      shadowMesh.material.opacity+=(0.5-shadowMesh.material.opacity)*0.15;
+      // Highlight slides across the cover as the case turns.
+      const slide=((rotY%(Math.PI*2))+Math.PI*2)%(Math.PI*2)/(Math.PI*2);
+      hlF.material.map.offset.x=0.55-slide*1.1;
+      hlB.material.map.offset.x=slide*1.1-0.55; }
     else if(dim.material.opacity>0.001){ dim.material.opacity*=0.85; moving=true; }
-    const _t0=performance.now(); renderer.render(scene,camera);
+    if(!pulled&&shadowMesh.material.opacity>0.01){ shadowMesh.material.opacity*=0.85; moving=true; }
+    const blurT=(pulled&&!coarse)?1:0;
+    if(Math.abs(blurT-blurAmt)>0.01){ blurAmt+=(blurT-blurAmt)*0.14; moving=true; }
+    else blurAmt=blurT;
+    const focus=pulled||cases.find(m=>m.userData.returning)||null;
+    const _t0=performance.now(); renderFrame(focus);
     wrapEl.dataset.frameMs=String(Math.round(performance.now()-_t0));
     renderCount++;
     if(++frames===3) wrapEl.dataset.ready='1';
@@ -837,13 +993,14 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   // and pulled-case state are all restored afterwards.
   async function snapshot(w,h,withCaption){
     const prevPR=renderer.getPixelRatio();
+    const prevDim=dim.material.opacity; dim.material.opacity=0;
+    if(shadowMesh) shadowMesh.visible=false;
     const prevPos=camera.position.clone(), prevQuat=camera.quaternion.clone();
     try{
       renderer.setPixelRatio(1);
       renderer.setSize(w,h,false);
-      camera.aspect=w/h;
-      const tan=Math.tan(THREE.MathUtils.degToRad(19));
-      const z=Math.max((shelfW/2+0.02)/(tan*camera.aspect),(contentH/2+0.02)/tan,0.4);
+      camera.aspect=w/h; camera.fov=FOV;
+      const z=fitFor(camera.aspect,angle); // 25deg lens, margin every side
       const ox=angle===2?0:0.16, oy=angle===2?0:0.10;
       const lift=withCaption?0.035:0; // shelf sits a touch high, caption band below
       camera.position.set(z*ox,z*oy+lift,z);
@@ -874,6 +1031,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       }
       return await new Promise((res,rej)=>out.toBlob(b=>b?res(b):rej(new Error('Could not make the image.')),'image/png'));
     } finally {
+      dim.material.opacity=prevDim;
       renderer.setPixelRatio(prevPR);
       camera.position.copy(prevPos); camera.quaternion.copy(prevQuat);
       resize(); requestRender(); // restores canvas + camera for live view
@@ -938,5 +1096,5 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.7:0.95;
     key.intensity=dark?2.1:2.7; fill.intensity=dark?0.45:0.65;
     for(const m of oakMatsAll) m.color.set(dark?0x9a8878:0xffffff); }
-  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){ cancelAnimationFrame(raf); clearInterval(fpsTimer); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
+  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){ cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose(); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
