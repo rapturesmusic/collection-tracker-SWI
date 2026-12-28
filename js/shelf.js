@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear8';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear9';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -194,19 +194,39 @@ function slabGeo(w,h,d,corner,bevel){
 // z-symmetric); do NOT rotate the back copy, or the strip would flip
 // to the spine edge.
 function frameGeo(){
-  const k='frameStrip'; if(_geoCache.has(k))return _geoCache.get(k);
-  // Shape inset by the 0.35mm bevel, which expands back out to exactly
-  // the bounds above (front face itself is the inset outline).
-  const xI=0.0498+0.00035, y=0.0805-0.00035, r=0.00185;
+  const k='frameStrip2'; if(_geoCache.has(k))return _geoCache.get(k);
+  // Pre-bevel outline (bevel 0.35mm expands to x 49.8..52.35, y +-80.5).
+  // Ends are nearly square: 1.0mm outer corner, 0.35mm inner — no hump
+  // where the strip meets the caps at either end.
+  const xL=0.05015, xR=0.0520, y=0.08015, rO=0.00065;
   const sh=new THREE.Shape();
-  sh.moveTo(xI,y);
-  sh.absarc(xI,y-r,r,Math.PI/2,0,true);
-  sh.lineTo(xI+r,-(y-r));
-  sh.absarc(xI,-(y-r),r,0,-Math.PI/2,true);
-  sh.closePath();
+  sh.moveTo(xL,-y);
+  sh.lineTo(xR-rO,-y); sh.absarc(xR-rO,-y+rO,rO,-Math.PI/2,0);
+  sh.lineTo(xR,y-rO); sh.absarc(xR-rO,y-rO,rO,0,Math.PI/2);
+  sh.lineTo(xL,y); sh.closePath();
   const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0005,bevelEnabled:true,
-    bevelThickness:0.00035,bevelSize:0.00035,bevelSegments:4,curveSegments:8,steps:1});
+    bevelThickness:0.00035,bevelSize:0.00035,bevelSegments:3,curveSegments:6,steps:1});
   geo.translate(0,0,-0.00025); geo.computeVertexNormals();
+  _geoCache.set(k,geo); return geo;
+}
+// Top/bottom cap: outline in the FACE plane (x-y) — 2.5mm top corners
+// matching the case outline, near-square bottom corners where it meets
+// the print, extruded through the 10.5mm depth with only a 0.4mm edge
+// break. (Previous cap had its 2.5mm radius in the x-z plan plane, so
+// on a 10.5mm depth the ends were near-semicircular blobs.) Bottom cap
+// is this geometry rotated 180deg about z.
+function capGeo(){
+  const k='cap2'; if(_geoCache.has(k))return _geoCache.get(k);
+  const b=0.0004, w=CW-2*b, h=0.0045-2*b, rT=0.0021, rB=0.0004;
+  const x=-w/2, y=-h/2, sh=new THREE.Shape();
+  sh.moveTo(x+rB,y); sh.lineTo(x+w-rB,y); sh.absarc(x+w-rB,y+rB,rB,-Math.PI/2,0);
+  sh.lineTo(x+w,y+h-rT); sh.absarc(x+w-rT,y+h-rT,rT,0,Math.PI/2);
+  sh.lineTo(x+rT,y+h); sh.absarc(x+rT,y+h-rT,rT,Math.PI/2,Math.PI);
+  sh.lineTo(x,y+rB); sh.absarc(x+rB,y+rB,rB,Math.PI,Math.PI*1.5);
+  const depth=CD-2*b;
+  const geo=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,
+    bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:10,steps:1});
+  geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
 // Curved paper fillet where front/back panel wraps into the spine:
@@ -313,10 +333,13 @@ function shellMats(s2){ _shellMats??={};
   // Clear glossy sleeve over the print: near-invisible face-on, soft
   // window reflections from the env map slide across it on rotation.
   // Glare kept a touch down (~12%) so artwork text stays readable.
+  // Shine, not glare: very low opacity + near-zero roughness so the
+  // sleeve adds only crisp sliding specular highlights and no milky
+  // diffuse wash — print saturation/contrast stays untouched.
   const sleeve=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.06,
-    roughness:0.07, metalness:0, clearcoat:0.9, clearcoatRoughness:0.07,
-    ior:1.5, envMapIntensity:2.3, specularIntensity:1.05, depthWrite:false,
+    color:0xffffff, transparent:true, opacity:0.018,
+    roughness:0.025, metalness:0, clearcoat:1, clearcoatRoughness:0.025,
+    ior:1.5, envMapIntensity:1.35, specularIntensity:1.35, depthWrite:false,
     side:THREE.DoubleSide});
   // Selected case only: true transmission plastic (one case, so the
   // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
@@ -327,16 +350,16 @@ function shellMats(s2){ _shellMats??={};
   // only in frame/edge plastic outside the print area, never as a tint
   // or attenuation over artwork. Reflections only.
   const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:0xffffff,roughness:0.1,thickness:0.0012,clearcoat:0.9,
-    envMapIntensity:1.4,specularIntensity:1.0,
+    color:0xffffff,roughness:0.035,thickness:0.0005,clearcoat:1,
+    clearcoatRoughness:0.03,envMapIntensity:1.0,specularIntensity:1.3,
     attenuationColor:new THREE.Color(0xffffff),
     attenuationDistance:1,side:THREE.DoubleSide});
   const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:s2?0xff8fa0:0xffffff,
+    color:s2?0xff8fa0:0xffffff,roughness:0.12,thickness:0.002,
     attenuationColor:new THREE.Color(s2?0xd8002a:0xffffff),
     attenuationDistance:s2?0.006:1});
   const edgeTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:s2?0xff5f78:0xffffff,roughness:0.22,thickness:0.008,
+    color:s2?0xff5f78:0xffffff,roughness:0.12,thickness:0.003,
     attenuationColor:new THREE.Color(s2?0xc00020:0xffffff),
     attenuationDistance:s2?0.004:1});
   return _shellMats[s2]={shell,frame,seam,paper,edge,sleeve,sleeveTx,frameTx,edgeTx};
@@ -383,12 +406,12 @@ function buildCase(g,front,back,spineMat){
   // printed spine + thin shell edges (frame/hinge strips washed pink).
   // Opening edge: two rounded lips, centre seam groove, thumb notch.
   for(const sgn of [1,-1]){
-    const lip=add(slabGeo(0.0024,CH-0.01,CD*0.4,0.0008,0.0005),M.frame,
-      CW/2-0.0015,0,sgn*CD*0.27); lip.renderOrder=5; grp.userData.plastic.push([lip,'frame']);
+    const lip=add(slabGeo(0.0022,CH-0.01,0.0010,0.0005,0.0003),M.frame,
+      CW/2-0.0013,0,sgn*(CD/2-0.0007)); lip.renderOrder=5; grp.userData.plastic.push([lip,'frame']);
   }
   add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0008);
   // Recessed channel + central thumb tab on opening edge (official photos).
-  const tab=add(slabGeo(0.0022,0.052,CD*0.52,0.0008,0.0005),M.frame,CW/2-0.0011);
+  const tab=add(slabGeo(0.0022,0.052,0.0032,0.0005,0.0003),M.frame,CW/2-0.0012);
   tab.renderOrder=5; grp.userData.plastic.push([tab,'frame']);
   // Top/bottom CLOSED shell edges: a rounded cap slab spanning the full
   // case width and depth fills the whole margin band between the print
@@ -405,8 +428,8 @@ function buildCase(g,front,back,spineMat){
     // edge break: flat top face and flat side faces, flush with the
     // frame/sleeve face planes. (Was corner 4mm + bevel 1.8mm on a
     // 4.5mm cap — a bulbous pillow blob at every corner.)
-    const cap=add(slabGeo(CW,CD,capH,0.0025,0.0004),M.edge,
-      0,sgn*(CH/2-capH/2),0,0,Math.PI/2);
+    const cap=add(capGeo(),M.edge,
+      0,sgn*(CH/2-capH/2),0,0,0,sgn>0?0:Math.PI);
     cap.renderOrder=4; cap.castShadow=cap.receiveShadow=true; grp.userData.plastic.push([cap,'edge']);
     // No seam groove/clasp geometry on the cap: flush strips on the cap
     // face z-fought and flickered while spinning. The real two-half seam
