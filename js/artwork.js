@@ -92,7 +92,7 @@ export async function coverUrl(game, opts={}){
   try{ return await job; } finally{ inflight.delete(key); }
 }
 export function coverHTML(game, locked=false){
-  return `<div class="cover ${locked?'locked':''}" data-cover="${game.id}"><div class="fallback">${escapeHtml(game.title)}<br><small>${game.platforms.includes('switch2')?'SWITCH 2':'SWITCH'}</small></div></div>`;
+  return `<div class="cover ${locked?'locked':''}" data-cover="${escapeHtml(game.id)}"><div class="fallback">${escapeHtml(game.title)}<br><small>${game.platforms.includes('switch2')?'SWITCH 2':'SWITCH'}</small></div></div>`;
 }
 export function hydrateCovers(root, gamesById){
   const els=[...root.querySelectorAll('[data-cover]')];
@@ -101,11 +101,11 @@ export function hydrateCovers(root, gamesById){
     const g=gamesById.get(el.dataset.cover); if(!g||!el.isConnected) continue;
     const scan=await scanFor(g).catch(()=>null);
     if(!el.isConnected) continue;
-    if(scan?.cover){ el.innerHTML=`<img loading="lazy" alt="" src="${displayUrl(scan.cover)}">`; continue; }
+    if(scan?.cover){ el.innerHTML=`<img loading="lazy" alt="" src="${escapeHtml(displayUrl(scan.cover))}">`; continue; }
     if(scan?.wrap){ const u=displayUrl(scan.wrap);
-      el.innerHTML=`<div class="wrapcrop" style="background-image:url('${u}')"></div>`; continue; }
+      el.innerHTML=`<div class="wrapcrop" style="background-image:url('${escapeHtml(u)}')"></div>`; continue; }
     const url=await coverUrl(g);
-    if(url&&el.isConnected) el.innerHTML=`<img loading="lazy" alt="" src="${url}">`; } };
+    if(url&&el.isConnected) el.innerHTML=`<img loading="lazy" alt="" src="${escapeHtml(url)}">`; } };
   // bounded concurrency so the grid doesn't fire hundreds of API calls at once
   for(let k=0;k<6;k++) next();
 }
