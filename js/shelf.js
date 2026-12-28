@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-visual1';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-mobile1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -17,6 +17,13 @@ const CD=0.0105;
 const CASE_Z=-0.0255, LEDGE_D=0.116, LEDGE_Z=-0.024, LIP_Z=0.031;
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
 let MAXANISO=16;
+// Mobile memory guard: 46 cases x full-size face/spine canvases + 2K oak
+// clones + 2K wall/env maps blew past iOS Safari's GPU budget and crashed
+// the tab on shelf open. Phones get right-sized textures (pulled case
+// still reads fine at arm's length); desktop is untouched (120fps).
+const MOBILE=(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches)
+  ||(typeof innerWidth!=='undefined'&&innerWidth<768);
+const TS=MOBILE?0.5:1; // canvas texture scale
 // Shared geometry cache: tripled segment counts must not mean per-case geometry.
 const _geoCache=new Map();
 function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.BoxGeometry(w,h,d,3,3,3)); return _geoCache.get(k); }
@@ -39,7 +46,11 @@ function oakMaps(){
   if(_oakBase.diff) return _oakBase;
   _oakBase.clones=[];
   const load=(file,srgb)=>{ const t=new THREE.TextureLoader().load(
-      'assets/oak/'+file,()=>{ for(const c of _oakBase.clones) c.needsUpdate=true;
+      'assets/oak/'+file,()=>{ if(MOBILE&&t.image){ // 2K->512: clones each upload separately
+          const c=document.createElement('canvas'); c.width=c.height=512;
+          c.getContext('2d').drawImage(t.image,0,0,512,512); t.image=c; }
+        t.needsUpdate=true;
+        for(const c of _oakBase.clones){ if(MOBILE)c.image=t.image; c.needsUpdate=true; }
         _requestRender(); });
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=MAXANISO;
     t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace; return t; };
@@ -95,18 +106,19 @@ function wallMaps(dark){
     nImg.data[o]=(-dx*inv*0.5+0.5)*255; nImg.data[o+1]=(dy*inv*0.5+0.5)*255;
     nImg.data[o+2]=(inv*0.5+0.5)*255; nImg.data[o+3]=255; }
   cx.putImageData(cImg,0,0); nx.putImageData(nImg,0,0);
-  const tile=src=>{ const big=document.createElement('canvas');
+  const tile=src=>{ if(MOBILE) return src; // 512 tile + repeat, same grain scale
+    const big=document.createElement('canvas');
     big.width=big.height=2048; const bx=big.getContext('2d');
     for(let ty=0;ty<4;ty++)for(let tx=0;tx<4;tx++) bx.drawImage(src,tx*512,ty*512);
     return big; };
   const mk=(cv,srgb)=>{ const t=new THREE.CanvasTexture(cv);
-    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,1.2);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(MOBILE?8:2,MOBILE?4.8:1.2);
     t.anisotropy=MAXANISO; if(srgb)t.colorSpace=THREE.SRGBColorSpace;
     else t.colorSpace=THREE.NoColorSpace; return t; };
   return {map:mk(tile(cc),true),normalMap:mk(tile(nc),false)};
 }
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
-function spineTex(g){ const s2=isS2(g); return ctex(192,2048,(x,w0,h0)=>{ x.scale(2,2); const w=96,h=1024;
+function spineTex(g){ const s2=isS2(g); return ctex(192*TS,2048*TS,(x,w0,h0)=>{ x.scale(2*TS,2*TS); const w=96,h=1024;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
   x.fillStyle=s2?'#fff':'#e60012'; x.beginPath(); if(x.roundRect)x.roundRect(18,16,w-36,64,10); else x.rect(18,16,w-36,64); x.fill();
@@ -119,7 +131,7 @@ function spineTex(g){ const s2=isS2(g); return ctex(192,2048,(x,w0,h0)=>{ x.scal
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=>{ x.scale(2,2); const w=512,h=832;
+function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024*TS,1664*TS,(x,w0,h0)=>{ x.scale(2*TS,2*TS); const w=512,h=832;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -154,22 +166,30 @@ function scanTex(img,w,h,region){
 const WRAP={back:[0,0.476],spine:[0.476,0.524],front:[0.524,1]};
 function loadImg(url){ return new Promise((res,rej)=>{ const img=new Image();
   img.crossOrigin='anonymous'; img.onload=()=>res(img); img.onerror=rej; img.src=url; }); }
-async function applyScans(g,front,back,spineMats){
+let _scanQueue=Promise.resolve();
+function applyScans(g,front,back,spineMats){
+  if(!MOBILE) return applyScansNow(g,front,back,spineMats);
+  // Phones: load scans a few at a time, not 46 at once.
+  const run=()=>applyScansNow(g,front,back,spineMats);
+  _scanQueue=_scanQueue.then(run,run); return _scanQueue;
+}
+async function applyScansNow(g,front,back,spineMats){
   const scan=await scanFor(g).catch(()=>null);
   if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
-    if(url){ try{ const img=await loadImg(textureUrl(url,1400));
-      front.map=faceTex(g,'front',img); front.needsUpdate=true; _requestRender(); }catch(e){} }
+    if(url){ try{ const img=await loadImg(textureUrl(url,MOBILE?700:1400));
+      const old=front.map; front.map=faceTex(g,'front',img); old?.dispose(); front.needsUpdate=true; _requestRender(); }catch(e){} }
     return; }
   const jobs=[];
   const setFace=(mat,url,region)=>{ if(!url)return;
-    jobs.push(loadImg(textureUrl(url,900)).then(img=>{
-      mat.map=scanTex(img,936,1530,region); mat.needsUpdate=true; _requestRender(); }).catch(()=>{})); };
+    jobs.push(loadImg(textureUrl(url,MOBILE?480:900)).then(img=>{
+      const old=mat.map; mat.map=scanTex(img,936*TS,1530*TS,region); old?.dispose();
+      mat.needsUpdate=true; _requestRender(); }).catch(()=>{})); };
   setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
   setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
   const spineUrl=scan.spine||scan.wrap;
-  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?450:2100)).then(img=>{
-    const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
-    spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); _requestRender(); }).catch(()=>{}));
+  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?(MOBILE?240:450):(MOBILE?1050:2100))).then(img=>{
+    const t=scanTex(img,192*TS,1536*TS,scan.spine?null:WRAP.spine);
+    spineMats.forEach(m=>{ const old=m.map; m.map=t; if(old&&old!==t)old.dispose(); m.needsUpdate=true; }); _requestRender(); }).catch(()=>{}));
   await Promise.all(jobs);
 }
 
@@ -503,7 +523,8 @@ function buildCase(g,front,back,spineMat){
 // Indoor room environment (equirect, PMREM'd at use): warm walls, ceiling,
   // floor, one large soft window upper-left (the key reflection), a smaller
   // cool window right, warm lamp glow. Reflections + fill light source.
-function envTexture(dark,hi){ const S=hi?2:1; const t=ctex(2048*S,1024*S,(x)=>{ x.scale(S,S); const w=2048,h=1024;
+function envTexture(dark,hi){ const S=hi?2:(MOBILE?0.5:1); // desktop 4096, mobile 1024
+  const t=ctex(2048*S,1024*S,(x)=>{ x.scale(S,S); const w=2048,h=1024;
     const wall=x.createLinearGradient(0,0,0,h);
     if(dark){ wall.addColorStop(0,'#3a332a'); wall.addColorStop(.45,'#2b251e');
       wall.addColorStop(.72,'#1d1914'); wall.addColorStop(1,'#120f0c'); }
@@ -602,7 +623,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     wrapEl.appendChild(fpsEl); }
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
   let renderer=null;
-  try{ renderer=new THREE.WebGLRenderer({antialias:true});
+  try{ renderer=new THREE.WebGLRenderer({antialias:!coarse,powerPreference:coarse?'low-power':'high-performance'});
     if(!renderer.getContext()) throw new Error('no context');
   }catch(e){ renderer=null; }
   if(!renderer){
@@ -614,8 +635,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     info.textContent='3D shelf unavailable.';
     return {setAngle(){},setTheme(){},dispose(){ wrapEl.remove(); }};
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
-  MAXANISO=renderer.capabilities.getMaxAnisotropy();
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?1.5:2.5));
+  MAXANISO=Math.min(renderer.capabilities.getMaxAnisotropy(),coarse?4:16);
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.VSMShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; // Neutral needs three>=162
   renderer.toneMappingExposure=1.14;
@@ -633,8 +654,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   scene.add(hemi);
   // Large soft key from the upper left (matches env window).
   const key=new THREE.DirectionalLight(0xffe9c4,dark?2.1:2.7); key.position.set(-0.85,1.0,0.95);
-  key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.normalBias=0.0025;
-  key.shadow.radius=7; key.shadow.blurSamples=16; // VSM soft blur w/ distance
+  key.castShadow=true; key.shadow.mapSize.set(coarse?1024:2048,coarse?1024:2048); key.shadow.normalBias=0.0025;
+  key.shadow.radius=coarse?4:7; key.shadow.blurSamples=coarse?8:16; // VSM soft blur w/ distance
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3.5;key.shadow.bias=-0.00025;
   scene.add(key);
@@ -1096,5 +1117,11 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.7:0.95;
     key.intensity=dark?2.1:2.7; fill.intensity=dark?0.45:0.65;
     for(const m of oakMatsAll) m.color.set(dark?0x9a8878:0xffffff); }
-  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){ cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose(); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
+  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){
+    cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose();
+    removeEventListener('resize',resize);
+    scene.traverse(o=>{ o.material?.map?.dispose?.(); o.material?.dispose?.(); });
+    for(const k in envCache) envCache[k]?.dispose?.();
+    pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss?.();
+    wrapEl.remove(); }};
 }
