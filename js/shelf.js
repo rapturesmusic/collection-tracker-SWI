@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case2';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case3';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -190,13 +190,13 @@ function shellMats(s2){ _shellMats??={};
   // avoided (46 transmissive cases = a full extra scene render); thin
   // opacity + clearcoat reads the same at shelf scale.
   const shell=new THREE.MeshPhysicalMaterial({
-    color:s2?0xd80012:0xf2f5f3, transparent:true, opacity:s2?0.13:0.08,
-    roughness:0.28, metalness:0, clearcoat:1, clearcoatRoughness:0.12,
+    color:s2?0xf4003c:0xe9e6da, transparent:true, opacity:s2?0.10:0.09,
+    roughness:s2?0.2:0.42, metalness:0, clearcoat:1, clearcoatRoughness:0.12,
     ior:1.49, envMapIntensity:1.5, bumpMap:bump, bumpScale:0.012,
     depthWrite:false, side:THREE.FrontSide});
   const frame=new THREE.MeshPhysicalMaterial({
-    color:s2?0xb8000f:0xdfe5e1, transparent:true, opacity:s2?0.88:0.68,
-    roughness:0.3, clearcoat:0.9, clearcoatRoughness:0.18,
+    color:s2?0xe6002e:0xf0ede2, transparent:true, opacity:s2?0.78:0.55,
+    roughness:s2?0.18:0.38, clearcoat:1, clearcoatRoughness:0.18,
     envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:false});
   const seam=new THREE.MeshStandardMaterial({color:s2?0x8f000c:0x8b918c,roughness:0.6});
   const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.92});
@@ -220,10 +220,10 @@ function buildCase(g,front,back,spineMat){
   add(filletGeo(false),spineMat,-0.0469,0,-(CD-0.0022)/2-0.00015);
   // Outer shell: full moulded slab, 4mm plan corners, 2.4mm face-edge
   // radius (vs 1.1mm before — the sharp-slab defect).
-  const shell=add(slabGeo(CW,CH,CD,0.005,0.0028),M.shell); shell.renderOrder=6;
+  const shell=add(slabGeo(CW,CH,CD,0.0045,0.0024),M.shell); shell.renderOrder=6;
   // Raised tray frames front+back around the inset artwork.
   for(const sgn of [1,-1]){
-    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0009),sgn>0?0:Math.PI);
+    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0016),sgn>0?0:Math.PI);
     f.renderOrder=5;
   }
   // Spine living-hinge web + three knuckles, tucked at the edge.
@@ -238,7 +238,9 @@ function buildCase(g,front,back,spineMat){
       CW/2-0.0012,0,sgn*CD*0.27); lip.renderOrder=5;
   }
   add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0005);
-  add(slabGeo(0.0014,0.022,0.0042,0.0006,0.0005),M.seam,CW/2-0.0007);
+  // Recessed channel + central thumb tab on opening edge (official photos).
+  const tab=add(slabGeo(0.0022,0.052,CD*0.52,0.001,0.0009),M.frame,CW/2-0.0004);
+  tab.renderOrder=5;
   // Top/bottom: two-half seam line + two closure clasps near opening.
   for(const sgn of [1,-1]){
     add(slabGeo(CW-0.016,0.0012,0.0014,0.0005,0.0004),M.seam,0,sgn*(CH/2-0.0006));
