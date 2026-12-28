@@ -8,14 +8,15 @@
    "Nintendo Life full-cartridge Switch 2 guide",
    "Nintendo Everything game-key card list",
    "Nintendo Wire Switch 2 physical tables",
-   "Wikipedia Switch / Switch 2 game lists (year/publisher enrichment only)"
+   "Wikipedia Switch / Switch 2 game lists (year/publisher enrichment only)",
+   "Manual additions 2026-12-28: Devil May Cry 5 Devil Hunter Edition, Resident Evil Generation Pack, The Legend of Zelda: Ocarina of Time, LEGO Batman: Legacy of the Dark Knight (all Switch 2 boxed, owner-verified)"
   ],
   "counts": {
-   "total": 4017,
+   "total": 4021,
    "switch1Titles": 3848,
-   "switch2BoxedTitlesFound": 232,
+   "switch2BoxedTitlesFound": 236,
    "switch2MergedIntoSwitch1": 63,
-   "switch2OnlyTitles": 169,
+   "switch2OnlyTitles": 173,
    "bothPlatforms": 63,
    "switch2Kinds": {
     "full-cartridge": 73,
