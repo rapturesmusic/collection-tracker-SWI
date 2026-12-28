@@ -27,14 +27,14 @@ function oakTex(){ return ctex(1024,256,(x,w,h)=>{ const g=x.createLinearGradien
   for(let i=0;i<7;i++){ const kx=r()*w,ky=r()*h; for(let k=6;k>0;k--){ x.strokeStyle=`rgba(80,50,20,${.10+k*.03})`;
     x.beginPath();x.ellipse(kx,ky,k*7,k*3.2,0,0,7);x.stroke(); } }
   x.fillStyle='rgba(255,235,200,.10)'; x.fillRect(0,0,w,10); }); }
-function wallTex(){ return ctex(1024,640,(x,w,h)=>{ x.fillStyle='#e7ddca';x.fillRect(0,0,w,h);
-  const r=seeded('wall'); for(let i=0;i<26000;i++){ const v=210+r()*45|0;
-    x.fillStyle=`rgba(${v},${v-12},${v-38},${.16+r()*.2})`; x.fillRect(r()*w,r()*h,1.6,1.6); }
+function wallTex(dark){ return ctex(1024,640,(x,w,h)=>{ x.fillStyle=dark?'#2a251f':'#e7ddca';x.fillRect(0,0,w,h);
+  const r=seeded('wall'); for(let i=0;i<26000;i++){ const v=(dark?38:210)+r()*45|0;
+    x.fillStyle=dark?`rgba(${v+18},${v+10},${v},${.16+r()*.2})`:`rgba(${v},${v-12},${v-38},${.16+r()*.2})`; x.fillRect(r()*w,r()*h,1.6,1.6); }
   for(let i=0;i<26;i++){ const gx=r()*w,gy=r()*h,gr=60+r()*190,gg=x.createRadialGradient(gx,gy,0,gx,gy,gr);
-    gg.addColorStop(0,`rgba(190,170,140,${.05+r()*.06})`);gg.addColorStop(1,'rgba(190,170,140,0)');
+    gg.addColorStop(0,dark?`rgba(0,0,0,${.10+r()*.10})`:`rgba(190,170,140,${.05+r()*.06})`);gg.addColorStop(1,'rgba(190,170,140,0)');
     x.fillStyle=gg;x.fillRect(gx-gr,gy-gr,gr*2,gr*2); }
   const v=x.createRadialGradient(w/2,h/2,h*.35,w/2,h/2,w*.72);
-  v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(74,58,38,.28)');x.fillStyle=v;x.fillRect(0,0,w,h); }); }
+  v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,dark?'rgba(0,0,0,.45)':'rgba(74,58,38,.28)');x.fillStyle=v;x.fillRect(0,0,w,h); }); }
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
 function spineTex(g){ const s2=isS2(g); return ctex(96,1024,(x,w,h)=>{
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
@@ -126,18 +126,19 @@ async function buildShelf(container, games, onInfo, initialAngle){
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
-  const scene=new THREE.Scene(); scene.background=new THREE.Color(0xe7ddca);
-  scene.fog=new THREE.Fog(0xe7ddca,1.6,3.4);
+  const dark=document.documentElement.dataset.theme==='dark';
+  const scene=new THREE.Scene(); scene.background=new THREE.Color(dark?0x24201b:0xe7ddca);
+  scene.fog=new THREE.Fog(dark?0x24201b:0xe7ddca,1.6,3.4);
   const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
-  scene.add(new THREE.HemisphereLight(0xfff4e0,0x8a7a63,0.85));
-  const key=new THREE.DirectionalLight(0xffe9c4,2.4); key.position.set(0.55,0.85,0.9);
+  scene.add(new THREE.HemisphereLight(0xfff4e0,dark?0x2a241c:0x8a7a63,dark?0.45:0.85));
+  const key=new THREE.DirectionalLight(0xffe9c4,dark?1.5:2.4); key.position.set(0.55,0.85,0.9);
   key.castShadow=true; key.shadow.mapSize.set(2048,2048);
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3;key.shadow.bias=-0.0004;key.shadow.radius=4;
   scene.add(key);
-  const fill=new THREE.DirectionalLight(0xdfe8ff,0.55); fill.position.set(-0.8,0.25,0.7); scene.add(fill);
+  const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.3:0.55); fill.position.set(-0.8,0.25,0.7); scene.add(fill);
   const wall=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
-    new THREE.MeshStandardMaterial({map:wallTex(),roughness:.96}));
+    new THREE.MeshStandardMaterial({map:wallTex(dark),roughness:.96}));
   wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
   const rows=games.length<=12?1:(games.length>72?3:2);
   const perRow=Math.max(1,Math.ceil(games.length/rows)||1);
@@ -145,7 +146,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const rowGap=0.215, topY=(rows-1)*rowGap/2;
   const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
   const contentH=(rows-1)*rowGap+CH+0.105;
-  const oak=new THREE.MeshStandardMaterial({map:oakTex(),roughness:.62});
+  const oak=new THREE.MeshStandardMaterial({map:oakTex(),roughness:.62,color:dark?0x9a8878:0xffffff});
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   const steel=new THREE.MeshStandardMaterial({color:0x232120,roughness:.45,metalness:.72});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
