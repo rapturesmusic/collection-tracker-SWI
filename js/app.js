@@ -1,6 +1,6 @@
-import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261228-visual1';
-import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261228-visual1';
-import { renderShelf } from './shelf.js?v=20261228-visual1';
+import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261228-clear1';
+import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261228-clear1';
+import { renderShelf } from './shelf.js?v=20261228-clear1';
 
 const cfg = window.CT_CONFIG || {};
 const configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
@@ -36,7 +36,9 @@ async function refreshMe(){
   if(!sb){ profile={username:'demo',display_name:'Demo (setup mode)',is_admin:true}; owned=[...demoOwned].map(k=>{const [game_id,platform]=k.split('|');return{game_id,platform};}); return; }
   const {data:{user}} = await sb.auth.getUser(); me=user;
   if(!user){ profile=null; owned=[]; return; }
-  const {data} = await sb.from('profiles').select('*').eq('id',user.id).single(); profile=data;
+  const {data} = await sb.from('profiles').select('*').eq('id',user.id).maybeSingle(); profile=data;
+  if(!profile || profile.disabled){ await sb.auth.signOut(); me=null; profile=null; owned=[];
+    toast(profile?'This account has been disabled.':'No member profile for this account — registration is invite-only.'); return; }
   const {data:o} = await sb.from('owned').select('*').eq('user_id',user.id); owned=o||[];
   const {data:w} = await sb.from('wishlist').select('game_id').eq('user_id',user.id); wishlist=new Set((w||[]).map(x=>x.game_id));
   const {data:n} = await sb.from('notes').select('*').eq('user_id',user.id); notes=Object.fromEntries((n||[]).map(x=>[x.game_id,x.body]));
@@ -77,7 +79,7 @@ function statsHTML(){
 }
 function gameCard(g){
   const mine=owned.filter(o=>o.game_id===g.id);
-  return `<article class="game" data-game="${g.id}">${coverHTML(g,!mine.length)}
+  return `<article class="game" data-game="${escapeHtml(g.id)}">${coverHTML(g,!mine.length)}
    <h3>${mine.length?'<span class="tick">✓</span> ':''}${escapeHtml(g.title)}</h3>
    <p>${escapeHtml(g.series)}${g.year?' · '+g.year:''}<br>${g.platforms.map(p=>p==='switch2'?'Switch 2':'Switch').join(' + ')}${mine.length?' · owned '+mine.map(o=>o.platform==='switch2'?'S2':'S1').join(','):''}</p></article>`;
 }
@@ -129,7 +131,7 @@ async function gameDetail(g){
     const panels=[['Cover',scan.cover],['Spine',scan.spine],['Back',scan.back],['Cartridge',scan.cart],['Full wrap',scan.wrap]]
       .filter(([,u])=>u);
     if(panels.length) host.innerHTML='<p class="mono mut">Retail scans</p><div class="scanrow">'
-      +panels.map(([label,u])=>`<figure><img loading="lazy" alt="${label}" src="${displayUrl(u)}"><figcaption>${label}</figcaption></figure>`).join('')+'</div>';
+      +panels.map(([label,u])=>`<figure><img loading="lazy" alt="${label}" src="${escapeHtml(displayUrl(u))}"><figcaption>${label}</figcaption></figure>`).join('')+'</div>';
   }).catch(()=>{});
   $('#modalCard').querySelectorAll('[data-own]').forEach(b=>b.onclick=async()=>{
     const p=b.dataset.own, has=mine.some(o=>o.platform===p);
@@ -154,7 +156,7 @@ async function setOwned(g,platform,on,via){
   await refreshMe(); toast(on?'Unlocked '+g.title:'Re-locked '+g.title);
 }
 function renderScan(){
-  app.innerHTML=`<h2>Scan case</h2><p class="mut">Members unlock catalogue games by scanning the physical case barcode. Unknown barcodes: scan, then pick the game once — everyone after you matches instantly.</p>
+  app.innerHTML=`<h2>Scan case</h2><p class="mut">Members unlock catalogue games by scanning the physical case barcode. Unknown barcodes: scan, pick the game, and an admin approves the mapping before it unlocks — after that everyone matches instantly.</p>
   <div class="card"><video id="scanVideo" playsinline></video>
   <p><button id="cam" class="primary">Start camera</button> <label class="btn">Photo of barcode <input id="photo" type="file" accept="image/*" hidden></label></p>
   <form id="digits"><label>Or type barcode digits</label><input id="code" inputmode="numeric" placeholder="EAN-13 / UPC-A"><button>Look up</button></form>
@@ -165,9 +167,10 @@ function renderScan(){
   $('#digits').onsubmit=e=>{ e.preventDefault(); const v=validBarcode($('#code').value);
     v?lookup(v):toast('That barcode checksum is not valid.'); };
   async function lookup(code){
-    const box=$('#scanResult'); box.innerHTML=`<p class="mono">Barcode ${code}</p>`;
+    const box=$('#scanResult'); box.innerHTML=`<p class="mono">Barcode ${escapeHtml(code)}</p>`;
     let match=null;
     if(sb){ const {data}=await sb.from('barcodes').select('*').eq('code',code).maybeSingle(); match=data; }
+    if(match && match.status==='pending'){ box.innerHTML+=`<p>That barcode mapping is awaiting admin approval. Scan again once approved to unlock.</p>`; return; }
     if(match && byId.has(match.game_id)){ const g=byId.get(match.game_id);
       box.innerHTML+=`<p><b>${escapeHtml(g.title)}</b> · ${match.platform==='switch2'?'Switch 2':'Switch'}</p>
       <button id="confirm" class="primary">Confirm unlock</button> <button id="wrong">Wrong game</button>`;
@@ -177,16 +180,18 @@ function renderScan(){
   }
   function teach(code,conflict){
     const box=$('#scanResult');
-    box.innerHTML+=`<p>${conflict?'File a correction for admin review, or unlock anyway after choosing:':'Unknown barcode — teach it once:'}</p>
+    box.innerHTML+=`<p>${conflict?'File a correction for admin review:':'Unknown barcode — pick the game and an admin will approve the mapping before it unlocks:'}</p>
     <input id="teachQ" placeholder="Search the game" style="width:100%"><div id="teachList"></div>`;
     $('#teachQ').oninput=()=>{ const q=$('#teachQ').value.toLowerCase();
       $('#teachList').innerHTML=catalogue.filter(g=>g.title.toLowerCase().includes(q)).slice(0,12)
-       .map(g=>g.platforms.map(p=>`<p><button data-teach="${g.id}|${p}">${escapeHtml(g.title)} · ${p==='switch2'?'Switch 2':'Switch'}</button></p>`).join('')).join('');
+       .map(g=>g.platforms.map(p=>`<p><button data-teach="${escapeHtml(g.id)}|${p}">${escapeHtml(g.title)} · ${p==='switch2'?'Switch 2':'Switch'}</button></p>`).join('')).join('');
       box.querySelectorAll('[data-teach]').forEach(b=>b.onclick=async()=>{
         const [gid,p]=b.dataset.teach.split('|'), g=byId.get(gid);
-        if(sb){ if(conflict) await sb.from('barcode_conflicts').insert({code,proposed_game_id:gid,proposed_platform:p,reported_by:me.id});
-          else { const {error}=await sb.from('barcodes').insert({code,game_id:gid,platform:p,created_by:me.id});
-            if(error){ toast('Barcode was just taught by someone else — look it up again.'); return; } } }
+        if(sb){ if(conflict){ const {error}=await sb.from('barcode_conflicts').insert({code,proposed_game_id:gid,proposed_platform:p,reported_by:me.id});
+            toast(error?error.message:'Correction filed for admin review.'); return; }
+          const {error}=await sb.from('barcodes').insert({code,game_id:gid,platform:p,created_by:me.id,status:'pending'});
+          if(error){ toast('Barcode was just submitted by someone else — look it up again.'); return; }
+          toast('Barcode submitted — an admin approves it, then scan again to unlock '+g.title); return; }
         await setOwned(g,p,true,'scan'); view='catalogue'; render(); }); };
   }
 }
@@ -220,13 +225,13 @@ async function renderSocial(){
   <div class="card"><h3>Notifications</h3>${(notifs||[]).map(n=>`<p>${escapeHtml(n.body)}</p>`).join('')||'<p class="mut">None.</p>'}</div></div>`;
   const draw=q=>{ $('#people').innerHTML=(people||[]).filter(p=>!q||p.username.includes(q)||p.display_name.toLowerCase().includes(q))
     .map(p=>`<div class="setrow"><span><b>@${escapeHtml(p.username)}</b> ${escapeHtml(p.display_name)}${p.is_private?' · private':''}</span>
-    <span><button data-profile="${p.username}">Profile</button> <button data-follow="${p.id}|${p.is_private}">Follow</button>
-    <button data-compare="${p.id}|${p.username}">Compare</button></span></div>`).join('')||'<p class="mut">No other members yet — invite the group.</p>';
+    <span><button data-profile="${escapeHtml(p.username)}">Profile</button> <button data-follow="${escapeHtml(p.id)}|${p.is_private}">Follow</button>
+    <button data-compare="${escapeHtml(p.id)}|${escapeHtml(p.username)}">Compare</button></span></div>`).join('')||'<p class="mut">No other members yet — invite the group.</p>';
     $('#people').querySelectorAll('[data-profile]').forEach(b=>b.onclick=()=>publicProfile(b.dataset.profile));
     $('#people').querySelectorAll('[data-compare]').forEach(b=>b.onclick=()=>{const [id,u]=b.dataset.compare.split('|');compare(id,u);});
     $('#people').querySelectorAll('[data-follow]').forEach(b=>b.onclick=async()=>{const [id,priv]=b.dataset.follow.split('|');
-      const {error}=await sb.from('follows').upsert({follower_id:me.id,following_id:id,status:priv==='true'?'pending':'active'});
-      toast(error?error.message:(priv==='true'?'Follow request sent':'Following')); }); };
+      const {error}=await sb.from('follows').insert({follower_id:me.id,following_id:id,status:priv==='true'?'pending':'active'});
+      toast(error?(error.code==='23505'?'Already following or request pending':error.message):(priv==='true'?'Follow request sent':'Following')); }); };
   $('#mq').oninput=e=>draw(e.target.value.toLowerCase()); draw('');
 }
 async function publicProfile(username){
@@ -276,15 +281,19 @@ async function renderAdmin(){
   if(!sb){app.innerHTML='<h2>Admin</h2><p>Admin needs Supabase configured.</p>';return;}
   const {data:members}=await sb.from('profiles').select('*').order('created_at');
   const {data:conflicts}=await sb.from('barcode_conflicts').select('*').eq('resolved',false);
+  const {data:pending}=await sb.from('barcodes').select('*').eq('status','pending');
   app.innerHTML=`<h2>Admin</h2><div class="card"><h3>Invite code</h3>
   <form id="inv"><label>Uses</label><input id="uses" type="number" value="10" min="1">
   <label>Expiry days</label><input id="days" type="number" value="30" min="1"><button class="primary">Create invite code</button></form>
   <p id="invOut" class="mono"></p><p class="mut">Shown once; only its hash is stored. Members enter it under Create account.</p></div>
   <div class="card"><h3>Members</h3>${(members||[]).map(m=>`<div class="setrow"><span><b>@${escapeHtml(m.username)}</b> ${escapeHtml(m.display_name)}${m.is_admin?' · admin':''}${m.disabled?' · disabled':''}</span>
-  ${m.id!==me.id?`<button data-disable="${m.id}|${m.disabled}">${m.disabled?'Enable':'Disable'}</button>`:''}</div>`).join('')}</div>
-  <div class="card"><h3>Barcode conflicts</h3>${(conflicts||[]).map(c=>`<p class="mono">${c.code} → ${escapeHtml(byId.get(c.proposed_game_id)?.title||c.proposed_game_id)} (${c.proposed_platform})
-  <button data-accept="${c.id}|${c.code}|${c.proposed_game_id}|${c.proposed_platform}">Accept remap</button>
-  <button data-dismiss="${c.id}">Dismiss</button></p>`).join('')||'<p class="mut">None open.</p>'}</div>
+  ${m.id!==me.id?`<button data-disable="${escapeHtml(m.id)}|${m.disabled}">${m.disabled?'Enable':'Disable'}</button>`:''}</div>`).join('')}</div>
+  <div class="card"><h3>Pending barcode mappings</h3>${(pending||[]).map(c=>`<p class="mono">${escapeHtml(c.code)} → ${escapeHtml(byId.get(c.game_id)?.title||c.game_id)} (${escapeHtml(c.platform)})
+  <button data-approve="${escapeHtml(c.code)}">Approve</button>
+  <button data-reject="${escapeHtml(c.code)}">Reject</button></p>`).join('')||'<p class="mut">None pending.</p>'}</div>
+  <div class="card"><h3>Barcode conflicts</h3>${(conflicts||[]).map(c=>`<p class="mono">${escapeHtml(c.code)} → ${escapeHtml(byId.get(c.proposed_game_id)?.title||c.proposed_game_id)} (${escapeHtml(c.proposed_platform)})
+  <button data-accept="${escapeHtml(c.id)}|${escapeHtml(c.code)}|${escapeHtml(c.proposed_game_id)}|${escapeHtml(c.proposed_platform)}">Accept remap</button>
+  <button data-dismiss="${escapeHtml(c.id)}">Dismiss</button></p>`).join('')||'<p class="mut">None open.</p>'}</div>
   <div class="card"><h3>Password resets</h3><p>Members use “Forgot password” (Supabase email reset). Ensure Auth email templates + site URL are configured in Supabase.</p></div>`;
   $('#inv').onsubmit=async e=>{e.preventDefault();
     const code='SWI-'+[...crypto.getRandomValues(new Uint8Array(6))].map(x=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x%31]).join('');
@@ -299,6 +308,10 @@ async function renderAdmin(){
     await sb.from('barcode_conflicts').update({resolved:true}).eq('id',id); renderAdmin();});
   app.querySelectorAll('[data-dismiss]').forEach(b=>b.onclick=async()=>{
     await sb.from('barcode_conflicts').update({resolved:true}).eq('id',b.dataset.dismiss); renderAdmin();});
+  app.querySelectorAll('[data-approve]').forEach(b=>b.onclick=async()=>{
+    await sb.from('barcodes').update({status:'approved'}).eq('code',b.dataset.approve); renderAdmin();});
+  app.querySelectorAll('[data-reject]').forEach(b=>b.onclick=async()=>{
+    await sb.from('barcodes').delete().eq('code',b.dataset.reject); renderAdmin();});
 }
 function renderAuth(register=false){
   app.innerHTML=`<h2>${register?'Create account':'Sign in'}</h2>
