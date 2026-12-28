@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl } from './artwork.js';
+import { coverUrl, scanFor, textureUrl } from './artwork.js';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -71,6 +71,37 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(512,832,(x,w,h)=>{
   sh.addColorStop(.08,'rgba(255,255,255,0)');sh.addColorStop(.94,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.14)');
   x.fillStyle=sh;x.fillRect(0,0,w,h); }); }
 
+// Real retail scan texture, full-bleed (scan already carries the banner).
+// region = [x0,x1] fractions for cropping a panel out of a full wrap
+// (back|spine|front = 104|10.5|104mm).
+function scanTex(img,w,h,region){
+  return ctex(w,h,(x)=>{
+    const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+    const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
+    x.drawImage(img,sx,0,sw,ih,0,0,w,h);
+  });
+}
+const WRAP={back:[0,0.476],spine:[0.476,0.524],front:[0.524,1]};
+function loadImg(url){ return new Promise((res,rej)=>{ const img=new Image();
+  img.crossOrigin='anonymous'; img.onload=()=>res(img); img.onerror=rej; img.src=url; }); }
+async function applyScans(g,front,back,spineMats){
+  const scan=await scanFor(g).catch(()=>null);
+  if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
+    if(url){ try{ const img=await loadImg(textureUrl(url,900));
+      front.map=faceTex(g,'front',img); front.needsUpdate=true; }catch(e){} }
+    return; }
+  const jobs=[];
+  const setFace=(mat,url,region)=>{ if(!url)return;
+    jobs.push(loadImg(textureUrl(url,900)).then(img=>{
+      mat.map=scanTex(img,624,1020,region); mat.needsUpdate=true; }).catch(()=>{})); };
+  setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
+  setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
+  const spineUrl=scan.spine||scan.wrap;
+  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?300:1400)).then(img=>{
+    const t=scanTex(img,128,1024,scan.spine?null:WRAP.spine);
+    spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); }).catch(()=>{}));
+  await Promise.all(jobs);
+}
 export async function renderShelf(container, games, onInfo){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
   container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
@@ -158,8 +189,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
     pivot.position.copy(pivot.userData.home);
     pivot.rotation.z=lean;
     scene.add(pivot); cases.push(pivot);
-    coverUrl(g,{deep:true}).then(url=>{ if(!url)return; const img=new Image(); img.crossOrigin='anonymous';
-      img.onload=()=>{ front.map=faceTex(g,'front',img); front.needsUpdate=true; }; img.src=url; }).catch(()=>{});
+    applyScans(g,front,back,[spine.material,spine2.material]);
   });
   const dim=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
