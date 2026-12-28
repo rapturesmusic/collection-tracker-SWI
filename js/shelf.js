@@ -6,7 +6,8 @@ import { coverUrl } from './artwork.js';
 // perspective camera, tap pull-out, 360 momentum spin, zoom/fullscreen,
 // small info box. Print is unlit; the dim plane always tracks BEHIND the
 // pulled case's rotated extent (no diagonal line across the case).
-const CW=0.105,CH=0.17,CD=0.0105;
+const CW=0.105,CH=0.17;
+let CD=0.0105; // Angle 1; Angle 2 (Muse copy) uses 0.011
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=8;t.colorSpace=THREE.SRGBColorSpace;return t; }
@@ -42,7 +43,8 @@ function spineTex(g){ const s2=isS2(g); return ctex(96,1024,(x,w,h)=>{
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-function faceTex(g,kind,img){ const s2=isS2(g); return ctex(512,832,(x,w,h)=>{
+let ANGLE=1;
+function faceTex(g,kind,img){ const s2=isS2(g); return ctex(ANGLE===2?520:512,ANGLE===2?850:832,(x,w,h)=>{
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -65,6 +67,18 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(512,832,(x,w,h)=>{
   x.fillStyle=sh;x.fillRect(0,0,w,h); }); }
 
 export async function renderShelf(container, games, onInfo){
+  let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
+  container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
+  const stage=container.querySelector('#shelfStage'); let current=null;
+  async function show(a){ angle=a; try{localStorage.setItem('ct-shelf-angle',String(a));}catch(e){}
+    container.querySelectorAll('[data-angle]').forEach(b=>b.classList.toggle('active',+b.dataset.angle===a));
+    current?.dispose?.(); stage.innerHTML=''; current=await buildShelf(stage,games,onInfo,a); }
+  container.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{ if(+b.dataset.angle!==angle) show(+b.dataset.angle); });
+  await show(angle);
+  return {dispose(){ current?.dispose?.(); }};
+}
+async function buildShelf(container, games, onInfo, angle){
+  ANGLE=angle; CD=angle===2?0.011:0.0105;
   container.innerHTML=`<div id="shelfWrap"><div id="shelfCtl">
     <button id="shPrev" aria-label="Previous case">‹</button><button id="shNext" aria-label="Next case">›</button>
     <button id="shZoomIn">+</button><button id="shZoomOut">−</button>
@@ -77,9 +91,9 @@ export async function renderShelf(container, games, onInfo){
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
   const scene=new THREE.Scene(); scene.background=new THREE.Color(0xe7ddca);
-  scene.fog=new THREE.Fog(0xe7ddca,1.6,3.4);
-  const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
-  scene.add(new THREE.HemisphereLight(0xfff4e0,0x8a7a63,0.85));
+  if(angle===1) scene.fog=new THREE.Fog(0xe7ddca,1.6,3.4);
+  const camera=new THREE.PerspectiveCamera(angle===2?42:38,1,0.01,10);
+  scene.add(angle===2?new THREE.AmbientLight(0xffffff,1.15):new THREE.HemisphereLight(0xfff4e0,0x8a7a63,0.85));
   const key=new THREE.DirectionalLight(0xffe9c4,2.4); key.position.set(0.55,0.85,0.9);
   key.castShadow=true; key.shadow.mapSize.set(2048,2048);
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
@@ -90,23 +104,26 @@ export async function renderShelf(container, games, onInfo){
     new THREE.MeshStandardMaterial({map:wallTex(),roughness:.96}));
   wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
   const wide=wrapEl.clientWidth>wrapEl.clientHeight*1.15;
-  const rows=games.length>28?(wide?2:3):games.length>10?2:1;
-  const perRow=Math.max(6,Math.ceil(games.length/rows)||6);
-  const rowGap=0.235, topY=(rows-1)*rowGap/2;
-  const shelfW=Math.max(0.52,perRow*(CD+0.0035)+0.16);
+  const rows=angle===2?3:(games.length>28?(wide?2:3):games.length>10?2:1);
+  const perRow=angle===2?Math.min(14,Math.max(6,Math.ceil(games.length/3)||6))
+    :Math.max(6,Math.ceil(games.length/rows)||6);
+  const sections=angle===2?Math.max(1,Math.ceil(games.length/(perRow*3))):1;
+  const gap=angle===2?0.001:0.0035;
+  const rowGap=angle===2?0.24:0.235, topY=(rows-1)*rowGap/2;
+  const shelfW=Math.max(0.52,perRow*(CD+gap)+0.16)*sections;
   const oak=new THREE.MeshStandardMaterial({map:oakTex(),roughness:.62});
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   const steel=new THREE.MeshStandardMaterial({color:0x232120,roughness:.45,metalness:.72});
-  for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2;
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(shelfW,0.016,0.095),oak);
-    ledge.position.set(0,baseY-0.008,-0.005); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
-    const lip=new THREE.Mesh(new THREE.BoxGeometry(shelfW,0.026,0.007),oak);
-    lip.position.set(0,baseY+0.005,0.041); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
+  for(let sec=0;sec<sections;sec++) for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,angle===2?0.055:0.095),oak);
+    ledge.position.set(secX,baseY-0.008,angle===2?-0.02:-0.005); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
+    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
+    lip.position.set(secX,baseY+0.005,angle===2?0.009:0.041); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
     const endL=new THREE.Mesh(new THREE.BoxGeometry(0.007,0.026,0.095),oakDark);
-    endL.position.set(-shelfW/2+0.0035,baseY+0.005,-0.005); scene.add(endL);
-    const endR=endL.clone(); endR.position.x=shelfW/2-0.0035; scene.add(endR);
-    const nB=Math.max(2,Math.round(shelfW/0.22)+1);
-    for(let b=0;b<nB;b++){ const bx=-shelfW/2+0.045+b*(shelfW-0.09)/(nB-1);
+    endL.position.set(secX-secW/2+0.0035,baseY+0.005,-0.005); scene.add(endL);
+    const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
+    const nB=Math.max(2,Math.round(secW/0.22)+1);
+    for(let b=0;b<nB;b++){ const bx=secX-secW/2+0.045+b*(secW-0.09)/(nB-1);
       const plate=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.11,0.005),steel);
       plate.position.set(bx,baseY-0.062,-0.080); plate.castShadow=true; scene.add(plate);
       const strut=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.005,0.115),steel);
@@ -116,7 +133,7 @@ export async function renderShelf(container, games, onInfo){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const shell=new THREE.MeshPhysicalMaterial({color:s2?0xc8000f:0xf1ede2,roughness:.28,clearcoat:.55,clearcoatRoughness:.35});
+    const shell=new THREE.MeshPhysicalMaterial({color:s2?0xc8000f:0xf1ede2,roughness:angle===2?.25:.28,clearcoat:.55,clearcoatRoughness:.35});
     const edge=new THREE.MeshPhysicalMaterial({color:s2?0xb0000d:0xe4ded0,roughness:.4,clearcoat:.4});
     const front=new THREE.MeshBasicMaterial({map:faceTex(g,'front')});
     const back=new THREE.MeshBasicMaterial({map:faceTex(g,'back')});
@@ -126,12 +143,14 @@ export async function renderShelf(container, games, onInfo){
       new THREE.MeshBasicMaterial({map:spineTex(g)}));
     spine.rotation.y=-Math.PI/2; spine.position.x=-CW/2-0.00035; mesh.add(spine);
     const spine2=spine.clone(); spine2.rotation.y=Math.PI/2; spine2.position.x=CW/2+0.00035; mesh.add(spine2);
-    const row=Math.floor(i/perRow), col=i%perRow;
-    const inRow=Math.min(perRow,games.length-row*perRow);
-    const x0=-(inRow*(CD+0.0035))/2+CD/2;
-    const lean=(rng()-.5)*0.052;
+    const sec=Math.floor(i/(perRow*rows)), within=i%(perRow*rows);
+    const row=Math.floor(within/perRow), col=within%perRow;
+    const inRow=Math.min(perRow,games.length-sec*perRow*rows-row*perRow);
+    const secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
+    const x0=secX-(inRow*(CD+gap))/2+CD/2;
+    const lean=angle===2?rng()*0.0262:(rng()-.5)*0.052;
     mesh.userData={game:g,index:i,lean,
-      home:new THREE.Vector3(x0+col*(CD+0.0035),topY-row*rowGap+(rng()-.5)*0.0015,-0.018+rng()*0.008)};
+      home:new THREE.Vector3(x0+col*(CD+gap),topY-row*rowGap+(rng()-.5)*0.0015,-0.018+rng()*0.008)};
     mesh.position.copy(mesh.userData.home);
     mesh.rotation.set(0,Math.PI/2,lean);
     scene.add(mesh); cases.push(mesh);
@@ -142,9 +161,9 @@ export async function renderShelf(container, games, onInfo){
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
   scene.add(dim);
   let pulled=null,rotY=0,rotX=0,vel=0,dragging=false,lastX=0,lastY=0,lastT=0,moved=0;
-  let camZ=1,panX=0,panY=0; const pointers=new Map(); let pinchD=0;
+  let camZ=1,panX=angle===2&&sections>1?-shelfW/2+shelfW/sections/2:0,panY=0; const pointers=new Map(); let pinchD=0;
   function fitZ(){ const a=wrapEl.clientWidth/Math.max(1,wrapEl.clientHeight);
-    const needW=(shelfW/2+0.03)/(Math.tan(THREE.MathUtils.degToRad(19))*a);
+    const needW=((angle===2?shelfW/sections:shelfW)/2+0.03)/(Math.tan(THREE.MathUtils.degToRad(19))*a);
     const needH=((rows-1)*rowGap/2+CH/2+0.09)/Math.tan(THREE.MathUtils.degToRad(19));
     return Math.max(needW,needH,0.55); }
   let baseZ=fitZ(); camZ=baseZ;
@@ -202,10 +221,10 @@ export async function renderShelf(container, games, onInfo){
     else (wrapEl.requestFullscreen?.()||Promise.reject()).catch(()=>wrapEl.classList.toggle('immersive'));
     setTimeout(resize,300); };
   let prev=performance.now(),frames=0;
-  (function animate(now){ requestAnimationFrame(animate); const dt=Math.min(0.05,(now-prev)/1000); prev=now;
-    const tx=pulled?0:panX+camZ*0.16, ty=pulled?0.01:panY+camZ*0.10;
+  let raf; (function animate(now){ raf=requestAnimationFrame(animate); const dt=Math.min(0.05,(now-prev)/1000); prev=now;
+    const tx=pulled?0:panX+(angle===2?0:camZ*0.16), ty=pulled?0.01:panY+(angle===2?0:camZ*0.10);
     camera.position.lerp(new THREE.Vector3(tx,ty,camZ),0.08);
-    camera.lookAt(pulled?0:panX*0.85,pulled?0.01:panY*0.85,0);
+    camera.lookAt(pulled?0:(angle===2?panX:panX*0.85),pulled?0.01:(angle===2?panY:panY*0.85),0);
     for(const m of cases){ if(m===pulled) continue;
       if(m.userData.returning){ m.position.lerp(m.userData.home,0.18);
         m.rotation.y+=(Math.PI/2-m.rotation.y)*0.18; m.rotation.x*=0.82;
@@ -213,7 +232,7 @@ export async function renderShelf(container, games, onInfo){
         if(m.position.distanceTo(m.userData.home)<0.0015){ m.position.copy(m.userData.home);
           m.rotation.set(0,Math.PI/2,m.userData.lean); m.userData.returning=false; } } }
     if(pulled){ if(!dragging&&vel){ rotY+=vel*dt; vel*=Math.exp(-1.15*dt); if(Math.abs(vel)<0.02)vel=0; }
-      pulled.position.lerp(new THREE.Vector3(0,0.01,Math.max(0.30,camZ*0.42)),0.16);
+      pulled.position.lerp(new THREE.Vector3(angle===2?panX:0,0.01,Math.max(0.30,camZ*0.42)),0.16);
       pulled.rotation.set(rotX,rotY,0);
       const extent=Math.abs(Math.sin(rotY))*CW/2+Math.abs(Math.cos(rotY))*CD/2;
       dim.position.z=pulled.position.z-extent-0.025;
@@ -223,5 +242,5 @@ export async function renderShelf(container, games, onInfo){
     if(++frames===3) wrapEl.dataset.ready='1';
   })(prev);
   if(!games.length) info.textContent='No unlocked games yet — scan a case to start your shelf.';
-  return {dispose(){ renderer.dispose(); }};
+  return {dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
