@@ -1,4 +1,6 @@
-// Runtime artwork resolution. No image URLs are stored in the repo or database.
+// Artwork: verified retail scans for owned games in data/artwork-owned.json
+// (cover/spine/back/cart/wrap per game_id:platform) take priority; otherwise
+// runtime resolution below. Wrap = back|spine|front in one image.
 // Order: (1) Wikipedia exact-title pageimage, (2) Wikipedia search pageimage
 // with title-token validation, (3) deep mode only (shelf): Internet Archive
 // retail-cover scan whose identifier matches the title. Fallback: labelled
@@ -46,7 +48,36 @@ async function archiveCover(game){
   }
   return null;
 }
+let scanIndex=null, scanPromise=null;
+export function loadScans(){
+  if(scanIndex) return Promise.resolve(scanIndex);
+  if(!scanPromise) scanPromise=fetch('data/artwork-owned.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
+    .then(j=>{ scanIndex=j||{}; return scanIndex; });
+  return scanPromise;
+}
+export async function scanFor(game){
+  const idx=await loadScans();
+  const plat=game._platform||(game.platforms?.includes('switch2')&&!game.platforms?.includes('switch')?'switch2':'switch1');
+  return idx[game.id+':'+plat]||idx[game.id+':switch1']||idx[game.id+':switch2']||null;
+}
+// Display-size variant: julio originals are ~35MB; _resized is ~1.6MB.
+export function displayUrl(url){
+  if(!url) return url;
+  return url.replace('cdn.switch-images-julio.com/file/switch-images-julio/',
+                     'cdn.switch-images-julio.com/file/switch-images-julio/_resized/');
+}
+// CORS-safe resized copy for canvas/WebGL textures (most scan hosts send no
+// CORS headers, which would taint the canvas). Local assets pass through.
+export function textureUrl(url,w=1000){
+  if(!url||!url.startsWith('http')) return url;
+  if(url.includes('media.cibby.app')||url.includes('archive.org')) return url;
+  return 'https://images.weserv.nl/?url='+encodeURIComponent(displayUrl(url).replace(/^https?:\/\//,''))
+    +'&w='+w+'&output=webp&q=85';
+}
 export async function coverUrl(game, opts={}){
+  const scan=await scanFor(game).catch(()=>null);
+  if(scan?.cover) return displayUrl(scan.cover);
+  if(scan?.wrap&&!scan.wrap.startsWith('http')) return scan.wrap;
   const key=game.id+(opts.deep?':deep':'');
   if(cache.has(key)) return cache.get(key);
   if(inflight.has(key)) return inflight.get(key);
@@ -68,6 +99,11 @@ export function hydrateCovers(root, gamesById){
   let i=0;
   const next=async()=>{ while(i<els.length){ const el=els[i++];
     const g=gamesById.get(el.dataset.cover); if(!g||!el.isConnected) continue;
+    const scan=await scanFor(g).catch(()=>null);
+    if(!el.isConnected) continue;
+    if(scan?.cover){ el.innerHTML=`<img loading="lazy" alt="" src="${displayUrl(scan.cover)}">`; continue; }
+    if(scan?.wrap){ const u=displayUrl(scan.wrap);
+      el.innerHTML=`<div class="wrapcrop" style="background-image:url('${u}')"></div>`; continue; }
     const url=await coverUrl(g);
     if(url&&el.isConnected) el.innerHTML=`<img loading="lazy" alt="" src="${url}">`; } };
   // bounded concurrency so the grid doesn't fire hundreds of API calls at once
