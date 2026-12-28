@@ -10,6 +10,7 @@ const app = $('#app');
 let catalogue = [], byId = new Map(), seriesMap = new Map();
 let me = null, profile = null, owned = [], wishlist = new Set(), notes = {};
 let view = 'catalogue', mode = 'cases', demoOwned = new Set(JSON.parse(localStorage.getItem('ct-demo-owned')||'[]'));
+let shelfApi = null; // mounted shelf handle, for in-place theme switches
 
 const TIERS = [['Bronze',1],['Silver',5],['Gold',15],['Platinum',30],['Diamond',60],['Jade',100]];
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.remove('hidden'); setTimeout(()=>t.classList.add('hidden'),3200); }
@@ -58,8 +59,13 @@ function nav(){
   $('#nav').innerHTML = items.map(([v,l])=>`<button data-v="${v}" class="${view===v?'active':''}">${l}</button>`).join('')
     + `<button id="themeToggle" aria-pressed="${dark}">${dark?'Light':'Dark'}</button>`
     + (profile&&sb?'<button id="logout">Sign out</button>':'');
-  $('#themeToggle').onclick=()=>{ const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
-    document.documentElement.dataset.theme=next; try{localStorage.setItem('ct-theme',next);}catch(e){} render(); };
+  $('#themeToggle').onclick=e=>{ const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=next; try{localStorage.setItem('ct-theme',next);}catch(err){}
+    // No render(): CSS variables restyle the page and the shelf swaps its
+    // wall/lighting in place, so pulled case, spin, zoom and angle survive.
+    e.currentTarget.textContent=next==='dark'?'Light':'Dark';
+    e.currentTarget.setAttribute('aria-pressed',String(next==='dark'));
+    if(shelfApi && $('#shelfHost')?.isConnected) shelfApi.setTheme(next==='dark'); };
   $('#nav').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;render();});
   const lo=$('#logout'); if(lo) lo.onclick=async()=>{ await sb.auth.signOut(); profile=null;me=null;view='login';render(); };
 }
@@ -188,7 +194,7 @@ async function renderShelfView(){
   app.innerHTML=`<h2>Your shelf</h2>${statsHTML()}<div id="shelfHost"></div>
   <p class="mut">Wall-mounted ledges, spine-out. Pull a case out, flick to spin a full 360° with momentum, pinch/scroll or +/− to zoom.</p>`;
   const games=owned.map(o=>({...byId.get(o.game_id),_platform:o.platform})).filter(g=>g.title);
-  await renderShelf($('#shelfHost'),games);
+  shelfApi=await renderShelf($('#shelfHost'),games);
 }
 async function renderTrophies(){
   const done=completedSeries(), tier=collectorTier(done.length);
@@ -332,6 +338,7 @@ function renderAuth(register=false){
     toast(error?error.message:'Reset email sent'); };
 }
 async function render(){
+  if(shelfApi){ shelfApi.dispose?.(); shelfApi=null; }
   nav();
   if(!configured){ $('#setup').classList.remove('hidden');
     $('#setup').textContent='SETUP MODE — Supabase not configured yet (config.js). Catalogue, shelf and demo unlocks work locally; accounts/social/admin need Supabase.'; }
