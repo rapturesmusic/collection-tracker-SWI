@@ -54,8 +54,12 @@ async function syncAwards(){
 function nav(){
   const items = profile ? [['catalogue','Catalogue'],['sets','Sets'],['shelf','Shelf'],['scan','Scan'],['trophies','Trophies'],['social','Social'],['profile','Profile'],...(profile.is_admin?[['admin','Admin']]:[])]
     : [['catalogue','Catalogue'],['login','Sign in'],['register','Create account']];
+  const dark=document.documentElement.dataset.theme==='dark';
   $('#nav').innerHTML = items.map(([v,l])=>`<button data-v="${v}" class="${view===v?'active':''}">${l}</button>`).join('')
+    + `<button id="themeToggle" aria-pressed="${dark}">${dark?'Light':'Dark'}</button>`
     + (profile&&sb?'<button id="logout">Sign out</button>':'');
+  $('#themeToggle').onclick=()=>{ const next=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    document.documentElement.dataset.theme=next; try{localStorage.setItem('ct-theme',next);}catch(e){} render(); };
   $('#nav').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;render();});
   const lo=$('#logout'); if(lo) lo.onclick=async()=>{ await sb.auth.signOut(); profile=null;me=null;view='login';render(); };
 }
