@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear6';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear7';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -149,9 +149,11 @@ async function applyScans(g,front,back,spineMats){
 // 208 x 161mm = 99mm front + 10mm spine + 99mm back, sitting in a clear
 // outer sleeve: artwork is INSET ~3mm at the sides and ~4.5mm top/bottom
 // inside a raised plastic tray frame, front face slightly recessed.
-// Corners are moulded radii on every edge (plan corner ~4mm, face-edge
-// radius ~2-2.5mm, i.e. a large fraction of the 10.5mm thickness), never
-// a sharp slab. Spine is a living hinge; opening edge has two lips with
+// Corners are SMALL moulded radii (~2.5mm plan corner, ~0.4-0.7mm edge
+// break) with flat faces between them — a real case is a flat-faced slab,
+// not a pillow. Every part (caps, frame, sleeve, lips) shares the same
+// 105 x 170 x 10.5mm silhouette so no part humps past another at a corner.
+// Spine is a living hinge; opening edge has two lips with
 // a centre seam + thumb notch; top/bottom show the two-half seam.
 // Local axes: front +z, back -z, printed spine -x ONLY, opening +x.
 function roundedRectShape(w,h,r){
@@ -162,42 +164,48 @@ function roundedRectShape(w,h,r){
   sh.lineTo(x,y+r); sh.absarc(x+r,y+r,r,Math.PI,Math.PI*1.5);
   return sh;
 }
-// Slab with moulded radii on ALL edges: extruded rounded rect with a
-// large bevel (bevel = face-edge radius), smooth-shaded, shared/cached.
+// Slab with a small moulded edge break: extruded rounded rect, bevel =
+// edge-break radius. bevelSize = bevel exactly, so the slab's footprint
+// is precisely w x h x d (the flat end faces are inset by the bevel) —
+// parts built from it sit flush in one shared silhouette, no bulge.
 function slabGeo(w,h,d,corner,bevel){
   const k=`s${w},${h},${d},${corner},${bevel}`;
   if(_geoCache.has(k))return _geoCache.get(k);
   const b=Math.min(bevel,d/2-0.0002), depth=Math.max(0.0004,d-2*b);
   const geo=new THREE.ExtrudeGeometry(
     roundedRectShape(w-2*b,h-2*b,Math.max(0.0005,corner-b)),
-    {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b*0.92,
-     bevelSegments:10,curveSegments:14,steps:1});
+    {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b,
+     bevelSegments:6,curveSegments:12,steps:1});
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
-// Tray frame (front/back): C-shaped border, OPEN on the spine side.
-// The border strip exists only on the opening (+x) side plus the
-// top/bottom margins; on the spine (-x) side there is NO frame bar —
-// the clear sleeve and artwork wrap around the spine uncovered.
-// Inner edges clear the 99x161mm print (x<49.8mm, |y|>80.8mm), so the
-// frame never overlays artwork. Same geometry front and back (the
-// extrude is z-symmetric); do NOT rotate the back copy, or the open
-// side would flip to the opening edge.
+// Tray frame (front/back): opening-side border strip ONLY. The
+// top/bottom margins are the closed shell caps themselves (their front
+// faces are the border there), and on the spine (-x) side there is no
+// border at all — sleeve and artwork wrap around uncovered. An earlier
+// full C-ring ran its top/bottom bars through the cap band and poked
+// out as pink humps where the cap's plan corner curves away.
+// Strip: x 49.8..52.35mm (inner edge clears the 99mm print at 49.5mm,
+// outer edge just inside the 52.5mm case silhouette), y +-80.5mm
+// ending where the caps begin. The strip's ends curve away with a
+// 2.2mm radius so its corner recedes as it meets the cap's plan
+// corner instead of ending in an abrupt ledge/hump. 1.2mm thick with
+// a 0.35mm edge break. Same geometry front and back (the extrude is
+// z-symmetric); do NOT rotate the back copy, or the strip would flip
+// to the spine edge.
 function frameGeo(){
-  const k='frame'; if(_geoCache.has(k))return _geoCache.get(k);
-  const xL=-0.0495, xR=(CW-0.0016)/2;   // spine side ends at print edge -49.5mm; opening outer +51.7mm
-  const yT=(CH-0.0016)/2, yB=-yT, r=0.003;      // outer +-84.2mm
-  const xi=0.0498, yi=0.0808;                   // inner opening/top edges
+  const k='frameStrip'; if(_geoCache.has(k))return _geoCache.get(k);
+  // Shape inset by the 0.35mm bevel, which expands back out to exactly
+  // the bounds above (front face itself is the inset outline).
+  const xI=0.0498+0.00035, y=0.0805-0.00035, r=0.00185;
   const sh=new THREE.Shape();
-  sh.moveTo(xL,yi);
-  sh.lineTo(xi,yi); sh.lineTo(xi,-yi); sh.lineTo(xL,-yi);
-  sh.lineTo(xL,yB+r); sh.absarc(xL+r,yB+r,r,Math.PI,Math.PI*1.5);
-  sh.lineTo(xR-r,yB); sh.absarc(xR-r,yB+r,r,-Math.PI/2,0);
-  sh.lineTo(xR,yT-r); sh.absarc(xR-r,yT-r,r,0,Math.PI/2);
-  sh.lineTo(xL+r,yT); sh.absarc(xL+r,yT-r,r,Math.PI/2,Math.PI);
+  sh.moveTo(xI,y);
+  sh.absarc(xI,y-r,r,Math.PI/2,0,true);
+  sh.lineTo(xI+r,-(y-r));
+  sh.absarc(xI,-(y-r),r,0,-Math.PI/2,true);
   sh.closePath();
   const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0005,bevelEnabled:true,
-    bevelThickness:0.0005,bevelSize:0.0005,bevelSegments:6,curveSegments:14,steps:1});
+    bevelThickness:0.00035,bevelSize:0.00035,bevelSegments:4,curveSegments:8,steps:1});
   geo.translate(0,0,-0.00025); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
@@ -236,7 +244,7 @@ function sleeveGeo(){
   for(let i=1;i<=12;i++){ const t=i/12*Math.PI/2; // back corner arc
     path.push([-0.05245+0.00075*(1-Math.cos(t)),-0.0042-0.00075*Math.sin(t)]); }
   path.push([0.051,-0.00495]);
-  const pos=[],uv=[],idx=[],y=0.08125;
+  const pos=[],uv=[],idx=[],y=0.0805; // ends flush where the caps begin
   path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
     if(i<path.length-1){ const a=i*2; idx.push(a,a+2,a+1, a+1,a+2,a+3); } });
   const geo=new THREE.BufferGeometry();
@@ -358,27 +366,27 @@ function buildCase(g,front,back,spineMat){
   // Wrap fillets front+back: print meets spine with no gap.
   for(const fs of [true,false]){
     const fil=add(wrapFilletGeo(fs),fs?front:back); fil.material.side=THREE.DoubleSide; }
-  // Outer shell: full moulded slab, 4mm plan corners, 2.4mm face-edge
-  // radius (vs 1.1mm before — the sharp-slab defect).
   // No shell face over artwork: print is outermost; plastic only in
-  // margins/edges (frame rings, lips, tab, caps).
-  // Tray frames front+back: border on opening/top/bottom only, open
-  // at the spine so the wrap runs uncovered. No rotation for the back
-  // copy — rotating would move the open side to the opening edge.
+  // margins/edges (opening strip, lips, tab, caps).
+  // Opening-side border strips front+back, seated so the outer face
+  // (z=+-5.15mm) sits just inside the cap front face (z=+-5.25mm) and
+  // proud of the sleeve (z=+-4.95mm) — one flat face plane, no step
+  // hump at the corners. No rotation for the back copy — rotating
+  // would move the strip to the spine edge.
   for(const sgn of [1,-1]){
-    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.00065));
+    const f=add(frameGeo(),M.frame,0,0,sgn*0.00455);
     f.renderOrder=5; grp.userData.plastic.push([f,'frame']);
   }
   // No hinge web/knuckles over the spine: real spine-out view is just
   // printed spine + thin shell edges (frame/hinge strips washed pink).
   // Opening edge: two rounded lips, centre seam groove, thumb notch.
   for(const sgn of [1,-1]){
-    const lip=add(slabGeo(0.0024,CH-0.01,CD*0.4,0.001,0.001),M.frame,
+    const lip=add(slabGeo(0.0024,CH-0.01,CD*0.4,0.0008,0.0005),M.frame,
       CW/2-0.0015,0,sgn*CD*0.27); lip.renderOrder=5; grp.userData.plastic.push([lip,'frame']);
   }
   add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0008);
   // Recessed channel + central thumb tab on opening edge (official photos).
-  const tab=add(slabGeo(0.0022,0.052,CD*0.52,0.001,0.0009),M.frame,CW/2-0.0004);
+  const tab=add(slabGeo(0.0022,0.052,CD*0.52,0.0008,0.0005),M.frame,CW/2-0.0011);
   tab.renderOrder=5; grp.userData.plastic.push([tab,'frame']);
   // Top/bottom CLOSED shell edges: a rounded cap slab spanning the full
   // case width and depth fills the whole margin band between the print
@@ -391,7 +399,11 @@ function buildCase(g,front,back,spineMat){
   // extrusion along y (cap thickness).
   for(const sgn of [1,-1]){
     const capH=0.0045; // 80.5mm print edge -> 85mm case edge
-    const cap=add(slabGeo(CW-0.0002,CD-0.0002,capH,0.004,0.0018),M.edge,
+    // Full 105 x 10.5mm footprint, 2.5mm plan corners, only a 0.4mm
+    // edge break: flat top face and flat side faces, flush with the
+    // frame/sleeve face planes. (Was corner 4mm + bevel 1.8mm on a
+    // 4.5mm cap — a bulbous pillow blob at every corner.)
+    const cap=add(slabGeo(CW,CD,capH,0.0025,0.0004),M.edge,
       0,sgn*(CH/2-capH/2),0,0,Math.PI/2);
     cap.renderOrder=4; cap.castShadow=cap.receiveShadow=true; grp.userData.plastic.push([cap,'edge']);
     // No seam groove/clasp geometry on the cap: flush strips on the cap
