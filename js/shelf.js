@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear1';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear2';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -453,21 +453,24 @@ async function buildShelf(container, games, onInfo, initialAngle){
   // Lifted blacks: brackets keep form + metal texture under env light.
   const steel=new THREE.MeshStandardMaterial({color:0x3d3a36,roughness:.38,metalness:.85,envMapIntensity:1.3});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
-    const ledge=new THREE.Mesh(boxGeo(secW,0.016,LEDGE_D),oak);
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),oak); // 1 segment: no segment seam line mid-board
     ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
-    const lip=new THREE.Mesh(boxGeo(secW,0.026,0.007),oak);
+    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
     lip.position.set(secX,baseY+0.005,LIP_Z); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
     const endL=new THREE.Mesh(boxGeo(0.007,0.026,LEDGE_D),oakDark);
     endL.position.set(secX-secW/2+0.0035,baseY+0.005,LEDGE_Z); scene.add(endL);
     const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
+    // Brackets live entirely in the 29mm gap under the ledge (above the
+    // row below's case tops at baseY-0.045) and against the wall, so
+    // they never intersect cases in either row.
     const nB=Math.max(2,Math.round(secW/0.22)+1);
     for(let b=0;b<nB;b++){ const bx=secX-secW/2+0.045+b*(secW-0.09)/(nB-1);
-      const plate=new THREE.Mesh(boxGeo(0.026,0.11,0.005),steel);
-      plate.position.set(bx,baseY-0.062,-0.080); plate.castShadow=plate.receiveShadow=true; scene.add(plate);
-      const strut=new THREE.Mesh(boxGeo(0.02,0.005,0.12),steel);
-      strut.position.set(bx,baseY-0.05,-0.03); strut.rotation.x=-0.72; strut.castShadow=strut.receiveShadow=true; scene.add(strut);
-      const foot=new THREE.Mesh(boxGeo(0.026,0.005,0.11),steel);
-      foot.position.set(bx,baseY-0.0185,LEDGE_Z); scene.add(foot); }
+      const plate=new THREE.Mesh(boxGeo(0.026,0.026,0.004),steel);
+      plate.position.set(bx,baseY-0.030,-0.082); plate.castShadow=plate.receiveShadow=true; scene.add(plate);
+      const foot=new THREE.Mesh(boxGeo(0.026,0.004,0.10),steel);
+      foot.position.set(bx,baseY-0.018,-0.032); foot.castShadow=true; scene.add(foot);
+      const strut=new THREE.Mesh(boxGeo(0.018,0.004,0.085),steel);
+      strut.position.set(bx,baseY-0.030,-0.042); strut.rotation.x=0.28; strut.castShadow=true; scene.add(strut); }
     // Fake AO: inter-case vertical occlusion stripes + bottom gradient on
     // a plane just behind the cases, and a contact strip on the ledge top
     // where cases meet the shelf. Cheap, no post-processing.
