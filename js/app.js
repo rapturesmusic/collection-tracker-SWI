@@ -1,6 +1,6 @@
-import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261229-pop3';
-import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261229-pop3';
-import { renderShelf } from './shelf.js?v=20261229-pop3';
+import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261229-pop4';
+import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261229-pop4';
+import { renderShelf } from './shelf.js?v=20261229-pop4';
 
 const cfg = window.CT_CONFIG || {};
 const configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
