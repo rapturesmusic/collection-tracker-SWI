@@ -18,7 +18,7 @@ function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt
 let MAXANISO=16;
 // Shared geometry cache: tripled segment counts must not mean per-case geometry.
 const _geoCache=new Map();
-function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCache.set(k,boxGeo(w,h,d,3,3,3)); return _geoCache.get(k); }
+function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.BoxGeometry(w,h,d,3,3,3)); return _geoCache.get(k); }
 function planeGeo(w,h,sx=3,sy=3){ const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
@@ -226,20 +226,22 @@ async function buildShelf(container, games, onInfo, initialAngle){
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
-  const dark=document.documentElement.dataset.theme==='dark';
+  let dark=document.documentElement.dataset.theme==='dark';
   const scene=new THREE.Scene(); scene.background=new THREE.Color(dark?0x24201b:0xe7ddca);
   scene.fog=new THREE.Fog(dark?0x24201b:0xe7ddca,1.6,3.4);
-  scene.environment=envTexture(dark);
+  const envCache={}; envCache[dark]=envTexture(dark); scene.environment=envCache[dark];
   const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
-  scene.add(new THREE.HemisphereLight(0xfff4e0,dark?0x2a241c:0x8a7a63,dark?0.45:0.85));
+  const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x2a241c:0x8a7a63,dark?0.45:0.85);
+  scene.add(hemi);
   const key=new THREE.DirectionalLight(0xffe9c4,dark?1.5:2.4); key.position.set(0.55,0.85,0.9);
   key.castShadow=true; key.shadow.mapSize.set(coarse?2048:4096,coarse?2048:4096); key.shadow.normalBias=0.0006;
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3;key.shadow.bias=-0.0004;key.shadow.radius=4;
   scene.add(key);
   const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.3:0.55); fill.position.set(-0.8,0.25,0.7); scene.add(fill);
+  const wallTexCache={}; wallTexCache[dark]=wallTex(dark);
   const wall=new THREE.Mesh(planeGeo(4.4,2.6,24,16),
-    new THREE.MeshStandardMaterial({map:wallTex(dark),roughness:.96}));
+    new THREE.MeshStandardMaterial({map:wallTexCache[dark],roughness:.96}));
   wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
   const rows=games.length<=12?1:(games.length>72?3:2);
   const perRow=Math.max(1,Math.ceil(games.length/rows)||1);
@@ -386,5 +388,17 @@ async function buildShelf(container, games, onInfo, initialAngle){
     if(++frames===3) wrapEl.dataset.ready='1';
   })(prev);
   if(!games.length) info.textContent='No unlocked games yet — scan a case to start your shelf.';
-  return {setAngle(a){ angle=a; },dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
+  // In-place theme switch: swap wall/env textures (cached per theme),
+  // background, fog, lights and oak tint only. Scene, cases, pulled case,
+  // spin, zoom, pan and angle are untouched, so nothing resets.
+  function setTheme(nextDark){ nextDark=!!nextDark; if(nextDark===dark) return; dark=nextDark;
+    scene.background.set(dark?0x24201b:0xe7ddca);
+    scene.fog.color.set(dark?0x24201b:0xe7ddca);
+    envCache[dark]??=envTexture(dark); scene.environment=envCache[dark];
+    wallTexCache[dark]??=wallTex(dark);
+    wall.material.map=wallTexCache[dark]; wall.material.needsUpdate=true;
+    hemi.groundColor.set(dark?0x2a241c:0x8a7a63); hemi.intensity=dark?0.45:0.85;
+    key.intensity=dark?1.5:2.4; fill.intensity=dark?0.3:0.55;
+    oak.color.set(dark?0x9a8878:0xffffff); }
+  return {setAngle(a){ angle=a; },setTheme,dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
