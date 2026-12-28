@@ -134,15 +134,15 @@ function shellMats(s2){ _shellMats??={};
   if(_shellMats[s2])return _shellMats[s2];
   const bump=plasticTex();
   const shell=new THREE.MeshPhysicalMaterial({
-    color:s2?0xd80012:0xf4f7f5, transparent:true, opacity:s2?0.22:0.12,
+    color:s2?0xd80012:0xf4f7f5, transparent:true, opacity:s2?0.09:0.06,
     roughness:0.12, metalness:0, clearcoat:1, clearcoatRoughness:0.08,
-    ior:1.46, envMapIntensity:1.35, bumpMap:bump, bumpScale:0.02,
-    depthWrite:false, side:THREE.DoubleSide});
+    ior:1.46, envMapIntensity:1.0, bumpMap:bump, bumpScale:0.02,
+    depthWrite:false, side:THREE.FrontSide});
   const rim=new THREE.MeshPhysicalMaterial({
-    color:s2?0xc00010:0xe9edeb, transparent:true, opacity:s2?0.55:0.38,
+    color:s2?0xc00010:0xe9edeb, transparent:true, opacity:s2?0.28:0.20,
     roughness:0.22, clearcoat:0.9, clearcoatRoughness:0.15,
     envMapIntensity:1.1, bumpMap:bump, bumpScale:0.03, depthWrite:false});
-  const seam=new THREE.MeshStandardMaterial({color:s2?0x7d000a:0x9aa19d,roughness:0.55});
+  const seam=new THREE.MeshStandardMaterial({color:s2?0xa0000e:0x9aa19d,roughness:0.55});
   const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.9});
   return _shellMats[s2]={shell,rim,seam,paper};
 }
@@ -150,30 +150,30 @@ function buildCase(g,front,back,spineMat){
   const s2=isS2(g), M=shellMats(s2), grp=new THREE.Group();
   _shellGeo??=roundedShellGeo();
   // Paper insert, inset inside shell; edges are paper, never spine print.
-  const insert=new THREE.Mesh(new THREE.BoxGeometry(CW-0.003,CH-0.003,CD-0.0035),
+  const insert=new THREE.Mesh(new THREE.BoxGeometry(CW-0.0012,CH-0.0012,CD-0.0028),
     [M.paper,M.paper,M.paper,M.paper,front,back]);
   insert.castShadow=insert.receiveShadow=true; grp.add(insert);
   // Printed spine insert on spine edge only.
-  const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD-0.002,CH-0.003),spineMat);
-  spine.rotation.y=-Math.PI/2; spine.position.x=-(CW-0.003)/2-0.0002; grp.add(spine);
+  const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD-0.0012,CH-0.0012),spineMat);
+  spine.rotation.y=-Math.PI/2; spine.position.x=-(CW-0.0012)/2-0.0001; grp.add(spine);
   // Translucent rounded shell over everything.
   const shell=new THREE.Mesh(_shellGeo,M.shell); shell.renderOrder=4; grp.add(shell);
   const add=(geo,mat,x,y,z,rz=0,rx=0)=>{ const m=new THREE.Mesh(geo,mat);
     m.position.set(x,y,z); m.rotation.z=rz; m.rotation.x=rx; m.renderOrder=5; grp.add(m); return m; };
   // Perimeter rim (front+back lips of the plastic tray).
   for(const zc of [CD/2-0.0011,-CD/2+0.0011]){
-    add(new THREE.BoxGeometry(CW-0.004,0.0032,0.0022),M.rim,0,CH/2-0.0028,zc);
-    add(new THREE.BoxGeometry(CW-0.004,0.0032,0.0022),M.rim,0,-CH/2+0.0028,zc);
-    add(new THREE.BoxGeometry(0.0032,CH-0.004,0.0022),M.rim,-CW/2+0.0028,0,zc);
-    add(new THREE.BoxGeometry(0.0032,CH-0.004,0.0022),M.rim,CW/2-0.0028,0,zc);
+    add(new THREE.BoxGeometry(CW-0.002,0.0016,0.0022),M.rim,0,CH/2-0.0008,zc);
+    add(new THREE.BoxGeometry(CW-0.002,0.0016,0.0022),M.rim,0,-CH/2+0.0008,zc);
+    add(new THREE.BoxGeometry(0.0016,CH-0.002,0.0022),M.rim,-CW/2+0.0008,0,zc);
+    add(new THREE.BoxGeometry(0.0016,CH-0.002,0.0022),M.rim,CW/2-0.0008,0,zc);
   }
   // Spine hinge: thicker shell strip + three hinge knuckles.
-  add(new THREE.BoxGeometry(0.0035,CH-0.006,CD-0.001),M.rim,-CW/2+0.0018,0,0);
-  const knuckle=new THREE.CylinderGeometry(0.0021,0.0021,0.018,10);
-  for(const y of [-CH*0.32,0,CH*0.32]) add(knuckle,M.rim,-CW/2+0.0012,y,0);
+  add(new THREE.BoxGeometry(0.0018,CH-0.004,CD-0.001),M.rim,-CW/2+0.0009,0,0);
+  const knuckle=new THREE.CylinderGeometry(0.0016,0.0016,0.018,10);
+  for(const y of [-CH*0.32,0,CH*0.32]) add(knuckle,M.rim,-CW/2+0.0008,y,0);
   // Opening edge (+x): two shell lips with a dark centre seam + thumb notch.
-  add(new THREE.BoxGeometry(0.0026,CH-0.008,CD*0.36),M.rim,CW/2-0.0013,0,CD*0.27);
-  add(new THREE.BoxGeometry(0.0026,CH-0.008,CD*0.36),M.rim,CW/2-0.0013,0,-CD*0.27);
+  add(new THREE.BoxGeometry(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,CD*0.27);
+  add(new THREE.BoxGeometry(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,-CD*0.27);
   add(new THREE.BoxGeometry(0.0012,CH-0.01,0.0016),M.seam,CW/2-0.0006,0,0);
   add(new THREE.BoxGeometry(0.0016,0.02,0.004),M.seam,CW/2-0.0008,0,0);
   // Top/bottom edges: seam groove along centre + two clasps near opening.
@@ -184,7 +184,7 @@ function buildCase(g,front,back,spineMat){
   }
   // Shallow channel lines front/back near spine (moulded detail).
   for(const zc of [CD/2+0.0002,-CD/2-0.0002])
-    add(new THREE.BoxGeometry(0.0012,CH-0.02,0.0006),M.seam,-CW/2+0.007,0,zc);
+    add(new THREE.BoxGeometry(0.0006,CH-0.02,0.0004),M.rim,-CW/2+0.0035,0,zc);
   return grp;
 }
 function envTexture(dark){ const t=ctex(512,256,(x,w,h)=>{
@@ -212,7 +212,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
   container.innerHTML=`<div id="shelfWrap"><div id="shelfCtl">
     <button id="shPrev" aria-label="Previous case">‹</button><button id="shNext" aria-label="Next case">›</button>
     <button id="shZoomIn">+</button><button id="shZoomOut">−</button>
-    <button id="shReset">Reset</button><button id="shFull">Full screen</button></div>
+    <button id="shReset">Reset</button><button class="fsAngle" data-angle="1">Angle 1</button><button class="fsAngle" data-angle="2">Angle 2</button><button id="shFull">Full screen</button></div>
     <div id="shelfInfo">Tap a case to pull it out. Drag or flick to spin.</div></div>`;
   const wrapEl=container.querySelector('#shelfWrap'), info=container.querySelector('#shelfInfo');
   const renderer=new THREE.WebGLRenderer({antialias:true});
