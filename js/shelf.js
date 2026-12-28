@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-pop1';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-pop2';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -383,8 +383,8 @@ function buildCase(g,front,back,spineMat){
   // inside the shell; front/back print on its faces, paper edges else.
   const core=add(slabGeo(0.0984,0.1604,CD-0.0022,0.002,0.001),M.paper);
   core.castShadow=core.receiveShadow=true;
-  for(const m of [front,back,spineMat]){
-    m.polygonOffset=true; m.polygonOffsetFactor=-1; m.polygonOffsetUnits=-1; }
+  // No polygonOffset on print: planes sit physically proud of the core,
+  // and a depth bias let spine-coloured ticks bleed through the ledge lip.
   add(printGeo(),front,0,0,(CD-0.0022)/2+0.0003);
   add(printGeo(),back,0,0,-(CD-0.0022)/2-0.0003,Math.PI);
   // Printed art sits slightly inside the case, behind a separate clear
@@ -564,10 +564,10 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   scene.add(hemi);
   // Large soft key from the upper left (matches env window).
   const key=new THREE.DirectionalLight(0xffe9c4,dark?1.7:2.3); key.position.set(-0.85,1.0,0.95);
-  key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.normalBias=0.0006;
-  key.shadow.radius=14; key.shadow.blurSamples=24; // VSM soft blur w/ distance
+  key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.normalBias=0.0025;
+  key.shadow.radius=7; key.shadow.blurSamples=16; // VSM soft blur w/ distance
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
-  key.shadow.camera.near=0.1;key.shadow.camera.far=3.5;key.shadow.bias=-0.0001;
+  key.shadow.camera.near=0.1;key.shadow.camera.far=3.5;key.shadow.bias=-0.00025;
   scene.add(key);
   const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.35:0.5); fill.position.set(0.8,0.25,0.7); scene.add(fill);
   const wallCache={}; wallCache[dark]=wallMaps(dark);
@@ -590,15 +590,23 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const rowGap=0.215, topY=(rows-1)*rowGap/2;
   const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
   const contentH=(rows-1)*rowGap+CH+0.105;
-  const oak=new THREE.MeshStandardMaterial({map:oakTex(),roughness:.62,color:dark?0x9a8878:0xffffff});
+  const oakMap=oakTex();
+  const oak=new THREE.MeshStandardMaterial({map:oakMap,roughness:.62,color:dark?0x9a8878:0xffffff});
+  // Ledge/lip FRONT faces get their own oak mapping: squeezing the whole
+  // 2048x512 grain+knots into a 16-26mm face made vertical tick stripes.
+  const oakFrontMap=oakMap.clone(); oakFrontMap.needsUpdate=true;
+  oakFrontMap.wrapS=oakFrontMap.wrapT=THREE.RepeatWrapping;
+  oakFrontMap.repeat.set(1,0.16); oakFrontMap.offset.set(0,0.42);
+  const oakFront=new THREE.MeshStandardMaterial({map:oakFrontMap,roughness:.62,color:dark?0x9a8878:0xffffff});
+  const ledgeMats=[oakFront,oakFront,oak,oakFront,oakFront,oakFront];
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   // Lifted blacks: brackets keep form + metal texture under env light.
   const steel=new THREE.MeshStandardMaterial({color:0x3d3a36,roughness:.38,metalness:.85,envMapIntensity:1.3});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),oak); // 1 segment: no segment seam line mid-board
-    ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
-    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
-    lip.position.set(secX,baseY+0.005,LIP_Z); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),ledgeMats); // 1 segment: no segment seam line mid-board
+    ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.receiveShadow=true; // no self-cast: VSM acne stripes on front scene.add(ledge);
+    const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),ledgeMats);
+    lip.position.set(secX,baseY+0.005,LIP_Z); lip.receiveShadow=true; scene.add(lip);
     const endL=new THREE.Mesh(boxGeo(0.007,0.026,LEDGE_D),oakDark);
     endL.position.set(secX-secW/2+0.0035,baseY+0.005,LEDGE_Z); scene.add(endL);
     const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
@@ -872,6 +880,6 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     wall.material.needsUpdate=true;
     hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.55:0.75;
     key.intensity=dark?1.7:2.3; fill.intensity=dark?0.35:0.5;
-    oak.color.set(dark?0x9a8878:0xffffff); }
+    oak.color.set(dark?0x9a8878:0xffffff); oakFront.color.set(dark?0x9a8878:0xffffff); }
   return {setAngle(a){ angle=a; },setTheme,dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
