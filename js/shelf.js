@@ -8,6 +8,12 @@ import { coverUrl } from './artwork.js';
 // pulled case's rotated extent (no diagonal line across the case).
 const CW=0.105,CH=0.17;
 let CD=0.0105; // Angle 1; Angle 2 (Muse copy) uses 0.011
+// Shelf geometry (metres, both angles): wall face z=-0.085. A spine-out case
+// occupies CW (105mm) of depth. Case centre z=CASE_Z puts its back at
+// -0.078 (7mm off wall) and spine front at +0.027. Ledge spans z -0.082..+0.034
+// (116mm deep, centre -0.024) so the whole case sits on it; front lip back
+// face is at +0.0275, 0.5mm in front of the spine — nothing overhangs.
+const CASE_Z=-0.0255, LEDGE_D=0.116, LEDGE_Z=-0.024, LIP_Z=0.031;
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=8;t.colorSpace=THREE.SRGBColorSpace;return t; }
@@ -115,21 +121,21 @@ async function buildShelf(container, games, onInfo, angle){
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   const steel=new THREE.MeshStandardMaterial({color:0x232120,roughness:.45,metalness:.72});
   for(let sec=0;sec<sections;sec++) for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,angle===2?0.055:0.095),oak);
-    ledge.position.set(secX,baseY-0.008,angle===2?-0.02:-0.005); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),oak);
+    ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
     const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
-    lip.position.set(secX,baseY+0.005,angle===2?0.009:0.041); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
-    const endL=new THREE.Mesh(new THREE.BoxGeometry(0.007,0.026,0.095),oakDark);
-    endL.position.set(secX-secW/2+0.0035,baseY+0.005,-0.005); scene.add(endL);
+    lip.position.set(secX,baseY+0.005,LIP_Z); lip.castShadow=lip.receiveShadow=true; scene.add(lip);
+    const endL=new THREE.Mesh(new THREE.BoxGeometry(0.007,0.026,LEDGE_D),oakDark);
+    endL.position.set(secX-secW/2+0.0035,baseY+0.005,LEDGE_Z); scene.add(endL);
     const endR=endL.clone(); endR.position.x=secX+secW/2-0.0035; scene.add(endR);
     const nB=Math.max(2,Math.round(secW/0.22)+1);
     for(let b=0;b<nB;b++){ const bx=secX-secW/2+0.045+b*(secW-0.09)/(nB-1);
       const plate=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.11,0.005),steel);
       plate.position.set(bx,baseY-0.062,-0.080); plate.castShadow=true; scene.add(plate);
-      const strut=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.005,0.115),steel);
-      strut.position.set(bx,baseY-0.045,-0.032); strut.rotation.x=0.72; strut.castShadow=true; scene.add(strut);
-      const foot=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.005,0.09),steel);
-      foot.position.set(bx,baseY-0.0185,-0.005); scene.add(foot); } }
+      const strut=new THREE.Mesh(new THREE.BoxGeometry(0.02,0.005,0.12),steel);
+      strut.position.set(bx,baseY-0.05,-0.03); strut.rotation.x=-0.72; strut.castShadow=true; scene.add(strut);
+      const foot=new THREE.Mesh(new THREE.BoxGeometry(0.026,0.005,0.11),steel);
+      foot.position.set(bx,baseY-0.0185,LEDGE_Z); scene.add(foot); } }
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
@@ -139,7 +145,7 @@ async function buildShelf(container, games, onInfo, angle){
     const back=new THREE.MeshBasicMaterial({map:faceTex(g,'back')});
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(CW,CH,CD),[edge,edge,shell,shell,front,back]);
     mesh.castShadow=mesh.receiveShadow=true;
-    const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD,CH-0.004),
+    const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD,CH),
       new THREE.MeshBasicMaterial({map:spineTex(g)}));
     spine.rotation.y=-Math.PI/2; spine.position.x=-CW/2-0.00035; mesh.add(spine);
     const spine2=spine.clone(); spine2.rotation.y=Math.PI/2; spine2.position.x=CW/2+0.00035; mesh.add(spine2);
@@ -149,11 +155,20 @@ async function buildShelf(container, games, onInfo, angle){
     const secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
     const x0=secX-(inRow*(CD+gap))/2+CD/2;
     const lean=angle===2?rng()*0.0262:(rng()-.5)*0.052;
-    mesh.userData={game:g,index:i,lean,
-      home:new THREE.Vector3(x0+col*(CD+gap),topY-row*rowGap+(rng()-.5)*0.0015,-0.018+rng()*0.008)};
-    mesh.position.copy(mesh.userData.home);
-    mesh.rotation.set(0,Math.PI/2,lean);
-    scene.add(mesh); cases.push(mesh);
+    // Pivot group at the case's bottom centre, sitting exactly on the ledge
+    // top (baseY). Lean rotates around that bottom edge (sideways, like a
+    // book), never the centre, so no float/sink; home y is raised by
+    // (CD/2)*sin|lean| so the lower bottom corner rests on, not in, the ledge.
+    // No random y/z jitter: every case is CH tall, bottoms flush, spine front
+    // at CASE_Z+CW/2=+0.027, behind the lip (back face +0.0275).
+    const baseY=topY-row*rowGap-CH/2;
+    const pivot=new THREE.Group();
+    mesh.rotation.y=Math.PI/2; mesh.position.y=CH/2; pivot.add(mesh);
+    pivot.userData={game:g,index:i,lean,
+      home:new THREE.Vector3(x0+col*(CD+gap),baseY+(CD/2)*Math.sin(Math.abs(lean)),CASE_Z)};
+    pivot.position.copy(pivot.userData.home);
+    pivot.rotation.z=lean;
+    scene.add(pivot); cases.push(pivot);
     coverUrl(g,{deep:true}).then(url=>{ if(!url)return; const img=new Image(); img.crossOrigin='anonymous';
       img.onload=()=>{ front.map=faceTex(g,'front',img); front.needsUpdate=true; }; img.src=url; }).catch(()=>{});
   });
@@ -178,8 +193,8 @@ async function buildShelf(container, games, onInfo, angle){
     info.innerHTML=`<b>${g.title}</b><br>${g.series||''} · ${isS2(g)?'Switch 2':'Switch'}<br><span class="mut">Drag or flick to spin · tap case to put back</span>`;
     onInfo?.(g); }
   function putBack(snap){ if(!pulled)return; const m=pulled; pulled=null;
-    if(snap){ m.position.copy(m.userData.home); m.rotation.set(0,Math.PI/2,m.userData.lean); }
-    else m.userData.returning=true;
+    if(snap){ m.position.copy(m.userData.home); m.rotation.set(0,0,m.userData.lean); m.children[0].position.y=CH/2; }
+    else { m.rotation.y=Math.atan2(Math.sin(m.rotation.y),Math.cos(m.rotation.y)); m.userData.returning=true; }
     dim.material.opacity=0; info.textContent='Tap a case to pull it out. Drag or flick to spin.'; }
   const el=renderer.domElement; el.style.touchAction='none';
   el.addEventListener('pointerdown',e=>{ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
@@ -203,7 +218,8 @@ async function buildShelf(container, games, onInfo, angle){
       ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
       ray.setFromCamera(ptr,camera);
       const hit=ray.intersectObjects(cases,true)[0];
-      const mesh=hit?(hit.object.userData.game?hit.object:hit.object.parent):null;
+      let mesh=hit?hit.object:null;
+      while(mesh&&!mesh.userData.game) mesh=mesh.parent;
       if(mesh&&mesh.userData.game){ mesh===pulled?putBack():pull(mesh); }
       else if(pulled) putBack(); }
     if(Math.abs(vel)<0.35) vel=0; }
@@ -227,13 +243,18 @@ async function buildShelf(container, games, onInfo, angle){
     camera.lookAt(pulled?0:(angle===2?panX:panX*0.85),pulled?0.01:(angle===2?panY:panY*0.85),0);
     for(const m of cases){ if(m===pulled) continue;
       if(m.userData.returning){ m.position.lerp(m.userData.home,0.18);
-        m.rotation.y+=(Math.PI/2-m.rotation.y)*0.18; m.rotation.x*=0.82;
+        m.children[0].position.y+=(CH/2-m.children[0].position.y)*0.18;
+        m.rotation.y+=(0-m.rotation.y)*0.18; m.rotation.x*=0.82;
         m.rotation.z+=(m.userData.lean-m.rotation.z)*0.18;
         if(m.position.distanceTo(m.userData.home)<0.0015){ m.position.copy(m.userData.home);
-          m.rotation.set(0,Math.PI/2,m.userData.lean); m.userData.returning=false; } } }
+          m.rotation.set(0,0,m.userData.lean); m.userData.returning=false; } } }
     if(pulled){ if(!dragging&&vel){ rotY+=vel*dt; vel*=Math.exp(-1.15*dt); if(Math.abs(vel)<0.02)vel=0; }
+      // Child mesh recentres on the pivot (y CH/2 -> 0) so pull-out spin/tilt
+      // is about the case centre; group rotY offset cancels the child's
+      // spine-out quarter turn, so rotY=0 shows the front cover.
+      pulled.children[0].position.y+=(0-pulled.children[0].position.y)*0.16;
       pulled.position.lerp(new THREE.Vector3(angle===2?panX:0,0.01,Math.max(0.30,camZ*0.42)),0.16);
-      pulled.rotation.set(rotX,rotY,0);
+      pulled.rotation.set(rotX,rotY-Math.PI/2,0);
       const extent=Math.abs(Math.sin(rotY))*CW/2+Math.abs(Math.cos(rotY))*CD/2;
       dim.position.z=pulled.position.z-extent-0.025;
       dim.material.opacity+=(0.44-dim.material.opacity)*0.15; }
