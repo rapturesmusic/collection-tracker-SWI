@@ -12,7 +12,7 @@ with momentum spin, admin invites/members/barcode conflicts.
 Artwork is resolved at runtime (no image URLs stored in repo or database).
 
 ## Members
-Open the Pages link → Create account → invite code (from admin panel) +
+Open the Pages link → Create account → invite code +
 email + password + username. Afterwards sign in with email or username.
 
 ## Catalogue provenance
