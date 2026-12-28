@@ -15,8 +15,9 @@ const CD=0.0105;
 // face is at +0.0275, 0.5mm in front of the spine — nothing overhangs.
 const CASE_Z=-0.0255, LEDGE_D=0.116, LEDGE_Z=-0.024, LIP_Z=0.031;
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
+let MAXANISO=8;
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
-  const t=new THREE.CanvasTexture(c);t.anisotropy=8;t.colorSpace=THREE.SRGBColorSpace;return t; }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
 function oakTex(){ return ctex(1024,256,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
@@ -102,6 +103,99 @@ async function applyScans(g,front,back,spineMats){
     spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); }).catch(()=>{}));
   await Promise.all(jobs);
 }
+
+// ---- Real Switch case model ----
+// Local axes: front cover +z, back -z, printed spine edge -x ONLY,
+// opening/hinge seam edge +x, top/bottom shell edges +/-y.
+// Layers: paper insert (front/back/spine print, unlit sharp) inside a
+// translucent rounded plastic shell (clear S1 / red S2) with glossy
+// clearcoat, plastic micro-texture, rim, hinge knuckles, opening seam,
+// top/bottom seam grooves and clasps.
+function roundedShellGeo(){
+  const r=0.0045,w=CW/2-r,h=CH/2-r,sh=new THREE.Shape();
+  sh.moveTo(-w,-CH/2); sh.lineTo(w,-CH/2); sh.absarc(w,-h,r,-Math.PI/2,0);
+  sh.lineTo(CW/2,h); sh.absarc(w,h,r,0,Math.PI/2);
+  sh.lineTo(-w,CH/2); sh.absarc(-w,h,r,Math.PI/2,Math.PI);
+  sh.lineTo(-CW/2,-h); sh.absarc(-w,-h,r,Math.PI,Math.PI*1.5);
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:CD-0.0024,bevelEnabled:true,
+    bevelThickness:0.0012,bevelSize:0.0011,bevelSegments:2,curveSegments:6});
+  geo.translate(0,0,-(CD-0.0024)/2); return geo;
+}
+let _shellGeo,_plasticTex,_shellMats,_detailMats;
+function plasticTex(){ if(_plasticTex)return _plasticTex;
+  _plasticTex=ctex(256,256,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
+    const r=seeded('plastic'); for(let i=0;i<9000;i++){ const v=110+r()*40|0;
+      x.fillStyle=`rgb(${v},${v},${v})`; x.fillRect(r()*w,r()*h,1.3,1.3); }
+    for(let i=0;i<40;i++){ x.strokeStyle=`rgba(150,150,150,${.05+r()*.08})`;
+      x.beginPath(); const y=r()*h; x.moveTo(0,y); x.lineTo(w,y+(r()-.5)*8); x.stroke(); } });
+  _plasticTex.wrapS=_plasticTex.wrapT=THREE.RepeatWrapping; _plasticTex.repeat.set(3,5);
+  _plasticTex.colorSpace=THREE.NoColorSpace; return _plasticTex; }
+function shellMats(s2){ _shellMats??={};
+  if(_shellMats[s2])return _shellMats[s2];
+  const bump=plasticTex();
+  const shell=new THREE.MeshPhysicalMaterial({
+    color:s2?0xd80012:0xf4f7f5, transparent:true, opacity:s2?0.22:0.12,
+    roughness:0.12, metalness:0, clearcoat:1, clearcoatRoughness:0.08,
+    ior:1.46, envMapIntensity:1.35, bumpMap:bump, bumpScale:0.02,
+    depthWrite:false, side:THREE.DoubleSide});
+  const rim=new THREE.MeshPhysicalMaterial({
+    color:s2?0xc00010:0xe9edeb, transparent:true, opacity:s2?0.55:0.38,
+    roughness:0.22, clearcoat:0.9, clearcoatRoughness:0.15,
+    envMapIntensity:1.1, bumpMap:bump, bumpScale:0.03, depthWrite:false});
+  const seam=new THREE.MeshStandardMaterial({color:s2?0x7d000a:0x9aa19d,roughness:0.55});
+  const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.9});
+  return _shellMats[s2]={shell,rim,seam,paper};
+}
+function buildCase(g,front,back,spineMat){
+  const s2=isS2(g), M=shellMats(s2), grp=new THREE.Group();
+  _shellGeo??=roundedShellGeo();
+  // Paper insert, inset inside shell; edges are paper, never spine print.
+  const insert=new THREE.Mesh(new THREE.BoxGeometry(CW-0.003,CH-0.003,CD-0.0035),
+    [M.paper,M.paper,M.paper,M.paper,front,back]);
+  insert.castShadow=insert.receiveShadow=true; grp.add(insert);
+  // Printed spine insert on spine edge only.
+  const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD-0.002,CH-0.003),spineMat);
+  spine.rotation.y=-Math.PI/2; spine.position.x=-(CW-0.003)/2-0.0002; grp.add(spine);
+  // Translucent rounded shell over everything.
+  const shell=new THREE.Mesh(_shellGeo,M.shell); shell.renderOrder=4; grp.add(shell);
+  const add=(geo,mat,x,y,z,rz=0,rx=0)=>{ const m=new THREE.Mesh(geo,mat);
+    m.position.set(x,y,z); m.rotation.z=rz; m.rotation.x=rx; m.renderOrder=5; grp.add(m); return m; };
+  // Perimeter rim (front+back lips of the plastic tray).
+  for(const zc of [CD/2-0.0011,-CD/2+0.0011]){
+    add(new THREE.BoxGeometry(CW-0.004,0.0032,0.0022),M.rim,0,CH/2-0.0028,zc);
+    add(new THREE.BoxGeometry(CW-0.004,0.0032,0.0022),M.rim,0,-CH/2+0.0028,zc);
+    add(new THREE.BoxGeometry(0.0032,CH-0.004,0.0022),M.rim,-CW/2+0.0028,0,zc);
+    add(new THREE.BoxGeometry(0.0032,CH-0.004,0.0022),M.rim,CW/2-0.0028,0,zc);
+  }
+  // Spine hinge: thicker shell strip + three hinge knuckles.
+  add(new THREE.BoxGeometry(0.0035,CH-0.006,CD-0.001),M.rim,-CW/2+0.0018,0,0);
+  const knuckle=new THREE.CylinderGeometry(0.0021,0.0021,0.018,10);
+  for(const y of [-CH*0.32,0,CH*0.32]) add(knuckle,M.rim,-CW/2+0.0012,y,0);
+  // Opening edge (+x): two shell lips with a dark centre seam + thumb notch.
+  add(new THREE.BoxGeometry(0.0026,CH-0.008,CD*0.36),M.rim,CW/2-0.0013,0,CD*0.27);
+  add(new THREE.BoxGeometry(0.0026,CH-0.008,CD*0.36),M.rim,CW/2-0.0013,0,-CD*0.27);
+  add(new THREE.BoxGeometry(0.0012,CH-0.01,0.0016),M.seam,CW/2-0.0006,0,0);
+  add(new THREE.BoxGeometry(0.0016,0.02,0.004),M.seam,CW/2-0.0008,0,0);
+  // Top/bottom edges: seam groove along centre + two clasps near opening.
+  for(const yc of [CH/2-0.0007,-CH/2+0.0007]){
+    add(new THREE.BoxGeometry(CW-0.01,0.0014,0.0016),M.seam,0,yc,0);
+    for(const xc of [CW*0.18,CW*0.38])
+      add(new THREE.BoxGeometry(0.012,0.0022,CD*0.55),M.rim,xc,yc,0);
+  }
+  // Shallow channel lines front/back near spine (moulded detail).
+  for(const zc of [CD/2+0.0002,-CD/2-0.0002])
+    add(new THREE.BoxGeometry(0.0012,CH-0.02,0.0006),M.seam,-CW/2+0.007,0,zc);
+  return grp;
+}
+function envTexture(dark){ const t=ctex(512,256,(x,w,h)=>{
+    const gr=x.createLinearGradient(0,0,0,h);
+    gr.addColorStop(0,dark?'#4a4238':'#fff6e6'); gr.addColorStop(.55,dark?'#241f1a':'#d8cbb2');
+    gr.addColorStop(1,dark?'#100e0c':'#8a7a63'); x.fillStyle=gr; x.fillRect(0,0,w,h);
+    x.fillStyle=dark?'rgba(255,240,210,.75)':'rgba(255,255,255,.95)';
+    x.fillRect(w*0.62,h*0.08,w*0.16,h*0.34); x.fillRect(w*0.12,h*0.14,w*0.07,h*0.26);
+    x.fillStyle='rgba(190,210,255,.55)'; x.fillRect(w*0.85,h*0.2,w*0.05,h*0.3); });
+  t.mapping=THREE.EquirectangularReflectionMapping; return t; }
+
 export async function renderShelf(container, games, onInfo){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
   container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
@@ -123,12 +217,14 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const wrapEl=container.querySelector('#shelfWrap'), info=container.querySelector('#shelfInfo');
   const renderer=new THREE.WebGLRenderer({antialias:true});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+  MAXANISO=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
   const dark=document.documentElement.dataset.theme==='dark';
   const scene=new THREE.Scene(); scene.background=new THREE.Color(dark?0x24201b:0xe7ddca);
   scene.fog=new THREE.Fog(dark?0x24201b:0xe7ddca,1.6,3.4);
+  scene.environment=envTexture(dark);
   const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
   scene.add(new THREE.HemisphereLight(0xfff4e0,dark?0x2a241c:0x8a7a63,dark?0.45:0.85));
   const key=new THREE.DirectionalLight(0xffe9c4,dark?1.5:2.4); key.position.set(0.55,0.85,0.9);
@@ -168,16 +264,10 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const shell=new THREE.MeshPhysicalMaterial({color:s2?0xc8000f:0xf1ede2,roughness:.26,clearcoat:.55,clearcoatRoughness:.35});
-    const edge=new THREE.MeshPhysicalMaterial({color:s2?0xb0000d:0xe4ded0,roughness:.4,clearcoat:.4});
     const front=new THREE.MeshBasicMaterial({map:faceTex(g,'front')});
     const back=new THREE.MeshBasicMaterial({map:faceTex(g,'back')});
-    const mesh=new THREE.Mesh(new THREE.BoxGeometry(CW,CH,CD),[edge,edge,shell,shell,front,back]);
-    mesh.castShadow=mesh.receiveShadow=true;
-    const spine=new THREE.Mesh(new THREE.PlaneGeometry(CD,CH),
-      new THREE.MeshBasicMaterial({map:spineTex(g)}));
-    spine.rotation.y=-Math.PI/2; spine.position.x=-CW/2-0.00035; mesh.add(spine);
-    const spine2=spine.clone(); spine2.rotation.y=Math.PI/2; spine2.position.x=CW/2+0.00035; mesh.add(spine2);
+    const spineMat=new THREE.MeshBasicMaterial({map:spineTex(g)});
+    const mesh=buildCase(g,front,back,spineMat);
     const row=Math.floor(i/perRow), col=i%perRow;
     const inRow=Math.min(perRow,games.length-row*perRow);
     const x0=-((inRow-1)*pitch)/2;
@@ -190,7 +280,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
     pivot.position.copy(pivot.userData.home);
     pivot.rotation.z=lean;
     scene.add(pivot); cases.push(pivot);
-    applyScans(g,front,back,[spine.material,spine2.material]);
+    applyScans(g,front,back,[spineMat]);
   });
   const dim=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
