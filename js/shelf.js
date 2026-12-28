@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-shine1';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-share1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -497,24 +497,43 @@ function envTexture(dark,hi){ const S=hi?2:1; const t=ctex(2048*S,1024*S,(x)=>{ 
   t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter;
   t.generateMipmaps=true; t.anisotropy=MAXANISO; return t; }
 
-export async function renderShelf(container, games, onInfo){
+export async function renderShelf(container, games, onInfo, shareInfo={}){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
   container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
   const stage=container.querySelector('#shelfStage');
-  const shelf=await buildShelf(stage,games,onInfo,angle);
+  const shelf=await buildShelf(stage,games,onInfo,angle,shareInfo);
   const mark=()=>container.querySelectorAll('[data-angle]').forEach(b=>b.classList.toggle('active',+b.dataset.angle===angle));
   mark();
   container.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{ const a=+b.dataset.angle;
     if(a!==angle){ angle=a; try{localStorage.setItem('ct-shelf-angle',String(a));}catch(e){} mark(); shelf.setAngle(a); } });
   return shelf;
 }
-async function buildShelf(container, games, onInfo, initialAngle){
+async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   let angle=initialAngle;
   container.innerHTML=`<div id="shelfWrap"><div id="shelfCtl">
     <button id="shPrev" aria-label="Previous case">‹</button><button id="shNext" aria-label="Next case">›</button>
     <button id="shZoomIn">+</button><button id="shZoomOut">−</button>
-    <button id="shReset">Reset</button><button class="fsAngle" data-angle="1">Angle 1</button><button class="fsAngle" data-angle="2">Angle 2</button><button id="shFull">Full screen</button></div>
-    <div id="shelfInfo">Tap a case to pull it out. Drag or flick to spin.</div></div>`;
+    <button id="shReset">Reset</button><button class="fsAngle" data-angle="1">Angle 1</button><button class="fsAngle" data-angle="2">Angle 2</button><button id="shShare">Share My Shelf</button><button id="shFull">Full screen</button></div>
+    <div id="shelfInfo">Tap a case to pull it out. Drag or flick to spin.</div>
+    <div id="shareSheet" class="hidden" role="dialog" aria-label="Share My Shelf">
+      <div class="shareCard">
+        <div class="shareHead"><b>Share My Shelf</b><button id="shareClose" aria-label="Close">×</button></div>
+        <p class="shareSub">Pick a size. Your shelf is photographed as it looks now, in the current light/dark mode.</p>
+        <div class="shareFormats">
+          <button data-fmt="1080x1920" data-label="IG Story">IG Story<span>1080 × 1920</span></button>
+          <button data-fmt="1080x1080" data-label="IG Post">IG Post<span>1080 × 1080</span></button>
+          <button data-fmt="1080x1350" data-label="IG Portrait">IG Portrait<span>1080 × 1350</span></button>
+          <button data-fmt="1600x900" data-label="X / Twitter">X / Twitter<span>1600 × 900</span></button>
+        </div>
+        <label class="shareCaption"><input type="checkbox" id="shareCaption" checked> Add my username, game count and tier</label>
+        <img id="sharePreview" class="hidden" alt="Shelf snapshot preview">
+        <p id="shareStatus" class="shareStatus"></p>
+        <div class="shareActions">
+          <button id="shareDownload" class="primary" disabled>Download PNG</button>
+          <button id="shareSend" disabled>Share…</button>
+        </div>
+      </div>
+    </div></div>`;
   const wrapEl=container.querySelector('#shelfWrap'), info=container.querySelector('#shelfInfo');
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
@@ -739,6 +758,99 @@ async function buildShelf(container, games, onInfo, initialAngle){
     if(++frames===3) wrapEl.dataset.ready='1';
   })(prev);
   if(!games.length) info.textContent='No unlocked games yet — scan a case to start your shelf.';
+  // ---- Share My Shelf: render the live scene at social dimensions ----
+  // Synchronous render + drawImage in the same task, so no
+  // preserveDrawingBuffer is needed. Renderer size, pixel ratio, camera
+  // and pulled-case state are all restored afterwards.
+  async function snapshot(w,h,withCaption){
+    const prevPR=renderer.getPixelRatio();
+    const prevPos=camera.position.clone(), prevQuat=camera.quaternion.clone();
+    try{
+      renderer.setPixelRatio(1);
+      renderer.setSize(w,h,false);
+      camera.aspect=w/h;
+      const tan=Math.tan(THREE.MathUtils.degToRad(19));
+      const z=Math.max((shelfW/2+0.02)/(tan*camera.aspect),(contentH/2+0.02)/tan,0.4);
+      const ox=angle===2?0:0.16, oy=angle===2?0:0.10;
+      const lift=withCaption?0.035:0; // shelf sits a touch high, caption band below
+      camera.position.set(z*ox,z*oy+lift,z);
+      camera.lookAt(0,lift,0);
+      camera.updateProjectionMatrix();
+      renderer.render(scene,camera);
+      const out=document.createElement('canvas'); out.width=w; out.height=h;
+      const x=out.getContext('2d');
+      x.drawImage(renderer.domElement,0,0,w,h);
+      if(withCaption){
+        const band=Math.max(72,Math.round(h*0.085));
+        x.fillStyle=dark?'rgba(23,21,18,0.94)':'rgba(244,241,234,0.94)';
+        x.fillRect(0,h-band,w,band);
+        x.fillStyle='#e60012'; x.fillRect(0,h-band,w,Math.max(3,Math.round(band*0.045)));
+        const ink=dark?'#ece5d8':'#191713', mut=dark?'#a89f8f':'#6d675d';
+        const pad=Math.round(w*0.045);
+        x.textBaseline='middle';
+        x.fillStyle=ink;
+        x.font=`800 ${Math.round(band*0.34)}px Archivo, system-ui, sans-serif`;
+        x.textAlign='left';
+        x.fillText('@'+(shareInfo.username||'collector'),pad,h-band/2+band*0.04);
+        const bits=[`${shareInfo.count??games.length} games`];
+        if(shareInfo.tier) bits.push(shareInfo.tier+' tier');
+        x.fillStyle=mut;
+        x.font=`600 ${Math.round(band*0.24)}px "IBM Plex Mono", monospace`;
+        x.textAlign='right';
+        x.fillText(bits.join(' · ').toUpperCase(),w-pad,h-band/2+band*0.04);
+      }
+      return await new Promise((res,rej)=>out.toBlob(b=>b?res(b):rej(new Error('Could not make the image.')),'image/png'));
+    } finally {
+      renderer.setPixelRatio(prevPR);
+      camera.position.copy(prevPos); camera.quaternion.copy(prevQuat);
+      resize(); // restores canvas size + camera aspect for the live view
+    }
+  }
+  { // Share sheet wiring
+    const sheet=container.querySelector('#shareSheet');
+    const status=container.querySelector('#shareStatus');
+    const preview=container.querySelector('#sharePreview');
+    const dlBtn=container.querySelector('#shareDownload');
+    const sendBtn=container.querySelector('#shareSend');
+    const capBox=container.querySelector('#shareCaption');
+    let blob=null, fileName='my-shelf.png', previewUrl=null, fmt=null, busy=false;
+    const canShareFiles=!!(navigator.share&&navigator.canShare);
+    if(!canShareFiles) sendBtn.classList.add('hidden');
+    async function generate(){
+      if(!fmt||busy) return;
+      if(!games.length){ status.textContent='Unlock a game first — your shelf is empty.'; return; }
+      busy=true; status.textContent='Taking the photo…';
+      dlBtn.disabled=true; sendBtn.disabled=true;
+      try{
+        blob=await snapshot(fmt.w,fmt.h,capBox.checked);
+        fileName=`my-shelf-${fmt.label.toLowerCase().replace(/[^a-z]+/g,'-')}-${fmt.w}x${fmt.h}.png`;
+        if(previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl=URL.createObjectURL(blob);
+        preview.src=previewUrl; preview.classList.remove('hidden');
+        dlBtn.disabled=false;
+        sendBtn.disabled=!(canShareFiles&&navigator.canShare({files:[new File([blob],fileName,{type:'image/png'})]}));
+        status.textContent=`${fmt.label} · ${fmt.w} × ${fmt.h} PNG ready.`;
+      }catch(e){ status.textContent=e.message||'Something went wrong taking the photo.'; }
+      busy=false;
+    }
+    container.querySelector('#shShare').onclick=()=>{ sheet.classList.remove('hidden');
+      if(!fmt) container.querySelector('[data-fmt="1080x1350"]').click(); };
+    container.querySelector('#shareClose').onclick=()=>sheet.classList.add('hidden');
+    sheet.addEventListener('click',e=>{ if(e.target===sheet) sheet.classList.add('hidden'); });
+    sheet.querySelectorAll('[data-fmt]').forEach(b=>b.onclick=()=>{
+      sheet.querySelectorAll('[data-fmt]').forEach(o=>o.classList.toggle('active',o===b));
+      const [w,h]=b.dataset.fmt.split('x').map(Number);
+      fmt={w,h,label:b.dataset.label}; generate(); });
+    capBox.onchange=generate;
+    dlBtn.onclick=()=>{ if(!blob) return;
+      const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href),4000); };
+    sendBtn.onclick=async()=>{ if(!blob) return;
+      try{ await navigator.share({files:[new File([blob],fileName,{type:'image/png'})],
+        title:'My shelf',text:`@${shareInfo.username||'collector'} · ${shareInfo.count??games.length} games on the shelf`}); }
+      catch(e){ if(e.name!=='AbortError') status.textContent='Sharing did not work here — download the PNG instead.'; } };
+  }
   // In-place theme switch: swap wall/env textures (cached per theme),
   // background, fog, lights and oak tint only. Scene, cases, pulled case,
   // spin, zoom, pan and angle are untouched, so nothing resets.
