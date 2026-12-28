@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear5';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear6';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -222,24 +222,42 @@ function printGeo(){
   for(let i=0;i<pos.count;i++) uv.setXY(i,pos.getX(i)/0.099+0.5,pos.getY(i)/0.161+0.5);
   _geoCache.set(k,geo); return geo;
 }
+// Continuous clear sleeve: ONE surface wrapping front -> spine -> back,
+// offset ~0.5mm outside the print wrap and everywhere inside the case
+// silhouette (x>=-52.45mm, |z|<=4.95mm vs case 105x10.5mm). The sleeve
+// never stops before the spine and never protrudes past the case.
 function sleeveGeo(){
-  const k='sleeve'; if(_geoCache.has(k))return _geoCache.get(k);
-  const geo=new THREE.ShapeGeometry(roundedRectShape(0.1005,0.1625,0.0025),24);
+  const k='sleeveWrap'; if(_geoCache.has(k))return _geoCache.get(k);
+  const path=[]; // [x,z] cross-section, opening-front -> spine -> opening-back
+  path.push([0.051,0.00495],[-0.0517,0.00495]);
+  for(let i=1;i<=12;i++){ const t=i/12*Math.PI/2; // front corner arc r=0.75mm
+    path.push([-0.0517-0.00075*Math.sin(t),0.0042+0.00075*Math.cos(t)]); }
+  path.push([-0.05245,-0.0042]); // spine face of the sleeve
+  for(let i=1;i<=12;i++){ const t=i/12*Math.PI/2; // back corner arc
+    path.push([-0.05245+0.00075*(1-Math.cos(t)),-0.0042-0.00075*Math.sin(t)]); }
+  path.push([0.051,-0.00495]);
+  const pos=[],uv=[],idx=[],y=0.08125;
+  path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
+    if(i<path.length-1){ const a=i*2; idx.push(a,a+2,a+1, a+1,a+2,a+3); } });
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
-// Continuous paper wrap fillet: quarter-arc strip from the front/back
+// Continuous paper wrap fillet: elliptical arc strip from the front/back
 // print edge (x=-49.5mm, z=+-4.45mm) round the corner to the spine
-// plane (x=-52.4mm, z=+-1.55mm), radius 2.9mm. Textured with the
-// FRONT/BACK cover material at its spine-side edge column (constant u),
-// so cover colour runs all the way round the corner until the spine
-// print starts — no red/plastic border strip between cover and spine,
-// and the spine never extends past the case edge.
+// print plane (x=-52.35mm, z=+-3.9mm), inside the case silhouette
+// (x>=-52.5mm). Textured with the FRONT/BACK cover material at its
+// spine-side edge column (constant u), so cover colour runs all the
+// way round the corner until the spine print starts — no border strip
+// between cover and spine, and the spine never protrudes past the case.
 function wrapFilletGeo(frontSide){
-  const k='wrapFillet'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
+  const k='wrapFillet2'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
   const seg=24, pos=[],uv=[],idx=[];
   for(let i=0;i<=seg;i++){ const t=i/seg*Math.PI/2;
-    const x=-0.0495-0.0029*Math.sin(t);
-    const z=(frontSide?1:-1)*(0.00155+0.0029*Math.cos(t));
+    const x=-0.0495-0.00285*Math.sin(t);
+    const z=(frontSide?1:-1)*(0.0039+0.00055*Math.cos(t));
     pos.push(x,-0.0805,z, x,0.0805,z);
     const u=frontSide?0.001:0.999; // cover edge column, stretched round corner
     uv.push(u,0, u,1);
@@ -289,7 +307,8 @@ function shellMats(s2){ _shellMats??={};
   const sleeve=new THREE.MeshPhysicalMaterial({
     color:0xffffff, transparent:true, opacity:0.06,
     roughness:0.07, metalness:0, clearcoat:1, clearcoatRoughness:0.06,
-    ior:1.5, envMapIntensity:2.6, specularIntensity:1.2, depthWrite:false});
+    ior:1.5, envMapIntensity:2.6, specularIntensity:1.2, depthWrite:false,
+    side:THREE.DoubleSide});
   // Selected case only: true transmission plastic (one case, so the
   // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
   const txBase={transmission:0.92,thickness:0.004,ior:1.5,roughness:0.18,
@@ -301,7 +320,7 @@ function shellMats(s2){ _shellMats??={};
   const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
     color:0xffffff,roughness:0.1,thickness:0.0012,
     attenuationColor:new THREE.Color(0xffffff),
-    attenuationDistance:1});
+    attenuationDistance:1,side:THREE.DoubleSide});
   const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
     color:s2?0xff8fa0:0xffffff,
     attenuationColor:new THREE.Color(s2?0xd8002a:0xffffff),
@@ -327,16 +346,15 @@ function buildCase(g,front,back,spineMat){
   // Printed art sits slightly inside the case, behind a separate clear
   // glossy sleeve layer (0.5mm in front of the print, inside the face).
   grp.userData.plastic=[];
-  for(const sgn of [1,-1]){
-    const sl=add(sleeveGeo(),M.sleeve,0.00075,0,sgn*((CD-0.0022)/2+0.0008),sgn>0?0:Math.PI); // spine edge flush with print edge
-    sl.renderOrder=6; grp.userData.plastic.push([sl,'sleeve']);
-  }
-  // Printed spine panel 10 x 161mm, recessed 0.6mm behind shell edge,
-  // with curved wrap fillets into front and back panels.
-  const spine=add(planeGeo(0.0089,0.161,6,32),spineMat,-0.0524,0,0,-Math.PI/2); // spine width flush with front/back print planes (z=+-4.45mm); wider stuck out past covers as red fin
+  // One continuous clear sleeve wrapping front, spine and back.
+  const sl=add(sleeveGeo(),M.sleeve);
+  sl.renderOrder=6; grp.userData.plastic.push([sl,'sleeve']);
+  // Printed spine panel 7.8 x 161mm at x=-52.35mm, inside the case
+  // silhouette (x>=-52.5mm) and inside the sleeve spine face
+  // (x=-52.45mm); z=+-3.9mm fits between the front/back print planes
+  // (z=+-4.45mm), so it never protrudes past the case at any angle.
+  const spine=add(planeGeo(0.0078,0.161,6,32),spineMat,-0.05235,0,0,-Math.PI/2);
   spine.material.side=THREE.DoubleSide;
-  const spineSleeve=add(planeGeo(0.0089,0.161,6,32),M.sleeve,-0.05245,0,0,-Math.PI/2);
-  spineSleeve.renderOrder=6; grp.userData.plastic.push([spineSleeve,'sleeve']);
   // Wrap fillets front+back: print meets spine with no gap.
   for(const fs of [true,false]){
     const fil=add(wrapFilletGeo(fs),fs?front:back); fil.material.side=THREE.DoubleSide; }
@@ -373,7 +391,7 @@ function buildCase(g,front,back,spineMat){
   // extrusion along y (cap thickness).
   for(const sgn of [1,-1]){
     const capH=0.0045; // 80.5mm print edge -> 85mm case edge
-    const cap=add(slabGeo(CW-0.001,CD-0.0004,capH,0.004,0.0018),M.edge,
+    const cap=add(slabGeo(CW-0.0002,CD-0.0002,capH,0.004,0.0018),M.edge,
       0,sgn*(CH/2-capH/2),0,0,Math.PI/2);
     cap.renderOrder=4; cap.castShadow=cap.receiveShadow=true; grp.userData.plastic.push([cap,'edge']);
     // No seam groove/clasp geometry on the cap: flush strips on the cap
