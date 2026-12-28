@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case5';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case6';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -200,7 +200,19 @@ function shellMats(s2){ _shellMats??={};
     envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:false});
   const seam=new THREE.MeshStandardMaterial({color:s2?0x8f000c:0x8b918c,roughness:0.6});
   const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.92});
-  return _shellMats[s2]={shell,frame,seam,paper};
+  // Edge caps: the shell plastic is thickest at the perimeter, so the
+  // top/bottom edges read near-opaque saturated (S2) / frosted (S1),
+  // unlike the thin sleeve face. depthWrite on so the cream insert core
+  // can never show through the closed edge.
+  const edge=new THREE.MeshPhysicalMaterial({
+    color:s2?0xd8002a:0xece8da, transparent:true, opacity:s2?0.94:0.88,
+    roughness:s2?0.22:0.4, clearcoat:1, clearcoatRoughness:0.16,
+    envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:true});
+  const clasp=new THREE.MeshPhysicalMaterial({
+    color:s2?0xb80022:0xddd8c8, transparent:true, opacity:0.96,
+    roughness:s2?0.26:0.44, clearcoat:0.9, clearcoatRoughness:0.2,
+    envMapIntensity:1.1, bumpMap:bump, bumpScale:0.015, depthWrite:true});
+  return _shellMats[s2]={shell,frame,seam,paper,edge,clasp};
 }
 function buildCase(g,front,back,spineMat){
   const s2=isS2(g), M=shellMats(s2), grp=new THREE.Group();
@@ -236,11 +248,30 @@ function buildCase(g,front,back,spineMat){
   // Recessed channel + central thumb tab on opening edge (official photos).
   const tab=add(slabGeo(0.0022,0.052,CD*0.52,0.001,0.0009),M.frame,CW/2-0.0004);
   tab.renderOrder=5;
-  // Top/bottom: two-half seam line + two closure clasps near opening.
+  // Top/bottom CLOSED shell edges: a rounded cap slab spanning the full
+  // case width and depth fills the whole margin band between the print
+  // edge (y=+-80.5mm) and the case edge (y=+-85mm), so from above/below
+  // you see solid shell plastic, never the cream insert core or a gap
+  // between the front/back frame bars. The cap starts exactly where the
+  // print ends, so no plastic ever overlays artwork or spine print.
+  // slabGeo is built in the xy plane extruded along z; rotating x by 90deg
+  // lays its width along x, its height along z (case depth) and its
+  // extrusion along y (cap thickness).
   for(const sgn of [1,-1]){
-    add(slabGeo(CW-0.016,0.0012,0.0014,0.0005,0.0004),M.seam,0,sgn*(CH/2-0.0006));
+    const capH=0.0045; // 80.5mm print edge -> 85mm case edge
+    const cap=add(slabGeo(CW-0.001,CD-0.0004,capH,0.004,0.0018),M.edge,
+      0,sgn*(CH/2-capH/2),0,0,Math.PI/2);
+    cap.renderOrder=4; cap.castShadow=cap.receiveShadow=true;
+    // Two-half seam groove inset into the cap's outer face: a dark strip
+    // embedded in the cap, its top flush with the cap surface, running
+    // the width at z=0 where the two shell halves meet.
+    add(boxGeo(CW-0.02,0.0005,0.0016),M.seam,0,sgn*(CH/2-0.00022));
+    // Closure clasps near the opening side, integrated flush into the
+    // cap face (embedded, top surface level with the cap, crossing the
+    // seam) instead of floating rectangles above an open edge.
     for(const xc of [CW*0.16,CW*0.36]){
-      const cl=add(slabGeo(0.013,0.002,CD*0.52,0.0008,0.0007),M.frame,xc,sgn*(CH/2-0.001));
+      const cl=add(slabGeo(0.013,CD*0.56,0.0007,0.0012,0.0003),M.clasp,
+        xc,sgn*(CH/2-0.00032),0,0,Math.PI/2);
       cl.renderOrder=5;
     }
   }
