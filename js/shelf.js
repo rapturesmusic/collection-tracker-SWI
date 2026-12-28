@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear3';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear4';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -175,13 +175,27 @@ function slabGeo(w,h,d,corner,bevel){
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
-// Perimeter tray frame (front/back): rounded-rect ring with bevelled
-// inner+outer edges — the raised plastic border around the insert.
+// Tray frame (front/back): C-shaped border, OPEN on the spine side.
+// The border strip exists only on the opening (+x) side plus the
+// top/bottom margins; on the spine (-x) side there is NO frame bar —
+// the clear sleeve and artwork wrap around the spine uncovered.
+// Inner edges clear the 99x161mm print (x<49.8mm, |y|>80.8mm), so the
+// frame never overlays artwork. Same geometry front and back (the
+// extrude is z-symmetric); do NOT rotate the back copy, or the open
+// side would flip to the opening edge.
 function frameGeo(){
   const k='frame'; if(_geoCache.has(k))return _geoCache.get(k);
-  const sh=roundedRectShape(CW-0.0016,CH-0.0016,0.004);
-  const hole=roundedRectShape(0.0996,0.1616,0.0025);
-  sh.holes.push(new THREE.Path(hole.getPoints(48).reverse()));
+  const xL=-(CW-0.0016)/2, xR=(CW-0.0016)/2;   // outer +-51.7mm
+  const yT=(CH-0.0016)/2, yB=-yT, r=0.003;      // outer +-84.2mm
+  const xi=0.0498, yi=0.0808;                   // inner opening/top edges
+  const sh=new THREE.Shape();
+  sh.moveTo(xL,yi);
+  sh.lineTo(xi,yi); sh.lineTo(xi,-yi); sh.lineTo(xL,-yi);
+  sh.lineTo(xL,yB+r); sh.absarc(xL+r,yB+r,r,Math.PI,Math.PI*1.5);
+  sh.lineTo(xR-r,yB); sh.absarc(xR-r,yB+r,r,-Math.PI/2,0);
+  sh.lineTo(xR,yT-r); sh.absarc(xR-r,yT-r,r,0,Math.PI/2);
+  sh.lineTo(xL+r,yT); sh.absarc(xL+r,yT-r,r,Math.PI/2,Math.PI);
+  sh.closePath();
   const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0005,bevelEnabled:true,
     bevelThickness:0.0005,bevelSize:0.0005,bevelSegments:6,curveSegments:14,steps:1});
   geo.translate(0,0,-0.00025); geo.computeVertexNormals();
@@ -328,9 +342,11 @@ function buildCase(g,front,back,spineMat){
   // radius (vs 1.1mm before — the sharp-slab defect).
   // No shell face over artwork: print is outermost; plastic only in
   // margins/edges (frame rings, lips, tab, caps).
-  // Raised tray frames front+back around the inset artwork.
+  // Tray frames front+back: border on opening/top/bottom only, open
+  // at the spine so the wrap runs uncovered. No rotation for the back
+  // copy — rotating would move the open side to the opening edge.
   for(const sgn of [1,-1]){
-    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.00065),sgn>0?0:Math.PI);
+    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.00065));
     f.renderOrder=5; grp.userData.plastic.push([f,'frame']);
   }
   // No hinge web/knuckles over the spine: real spine-out view is just
