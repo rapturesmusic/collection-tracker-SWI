@@ -108,24 +108,72 @@ async function applyScans(g,front,back,spineMats){
   await Promise.all(jobs);
 }
 
-// ---- Real Switch case model ----
-// Local axes: front cover +z, back -z, printed spine edge -x ONLY,
-// opening/hinge seam edge +x, top/bottom shell edges +/-y.
-// Layers: paper insert (front/back/spine print, unlit sharp) inside a
-// translucent rounded plastic shell (clear S1 / red S2) with glossy
-// clearcoat, plastic micro-texture, rim, hinge knuckles, opening seam,
-// top/bottom seam grooves and clasps.
-function roundedShellGeo(){
-  const r=0.0045,w=CW/2-r,h=CH/2-r,sh=new THREE.Shape();
-  sh.moveTo(-w,-CH/2); sh.lineTo(w,-CH/2); sh.absarc(w,-h,r,-Math.PI/2,0);
-  sh.lineTo(CW/2,h); sh.absarc(w,h,r,0,Math.PI/2);
-  sh.lineTo(-w,CH/2); sh.absarc(-w,h,r,Math.PI/2,Math.PI);
-  sh.lineTo(-CW/2,-h); sh.absarc(-w,-h,r,Math.PI,Math.PI*1.5);
-  const geo=new THREE.ExtrudeGeometry(sh,{depth:CD-0.0024,bevelEnabled:true,
-    bevelThickness:0.0012,bevelSize:0.0011,bevelSegments:6,curveSegments:18,steps:3});
-  geo.translate(0,0,-(CD-0.0024)/2); return geo;
+// ---- Real Switch case model (researched spec) ----
+// Real case: 170 x 105 x 10-11mm polypropylene (No.5 PP), clear S1 /
+// translucent red S2, same mould both generations. Paper wrap is
+// 208 x 161mm = 99mm front + 10mm spine + 99mm back, sitting in a clear
+// outer sleeve: artwork is INSET ~3mm at the sides and ~4.5mm top/bottom
+// inside a raised plastic tray frame, front face slightly recessed.
+// Corners are moulded radii on every edge (plan corner ~4mm, face-edge
+// radius ~2-2.5mm, i.e. a large fraction of the 10.5mm thickness), never
+// a sharp slab. Spine is a living hinge; opening edge has two lips with
+// a centre seam + thumb notch; top/bottom show the two-half seam.
+// Local axes: front +z, back -z, printed spine -x ONLY, opening +x.
+function roundedRectShape(w,h,r){
+  const x=-w/2,y=-h/2,sh=new THREE.Shape();
+  sh.moveTo(x+r,y); sh.lineTo(x+w-r,y); sh.absarc(x+w-r,y+r,r,-Math.PI/2,0);
+  sh.lineTo(x+w,y+h-r); sh.absarc(x+w-r,y+h-r,r,0,Math.PI/2);
+  sh.lineTo(x+r,y+h); sh.absarc(x+r,y+h-r,r,Math.PI/2,Math.PI);
+  sh.lineTo(x,y+r); sh.absarc(x+r,y+r,r,Math.PI,Math.PI*1.5);
+  return sh;
 }
-let _shellGeo,_plasticTex,_shellMats,_detailMats;
+// Slab with moulded radii on ALL edges: extruded rounded rect with a
+// large bevel (bevel = face-edge radius), smooth-shaded, shared/cached.
+function slabGeo(w,h,d,corner,bevel){
+  const k=`s${w},${h},${d},${corner},${bevel}`;
+  if(_geoCache.has(k))return _geoCache.get(k);
+  const b=Math.min(bevel,d/2-0.0002), depth=Math.max(0.0004,d-2*b);
+  const geo=new THREE.ExtrudeGeometry(
+    roundedRectShape(w-2*b,h-2*b,Math.max(0.0005,corner-b)),
+    {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b*0.92,
+     bevelSegments:10,curveSegments:14,steps:1});
+  geo.translate(0,0,-depth/2); geo.computeVertexNormals();
+  _geoCache.set(k,geo); return geo;
+}
+// Perimeter tray frame (front/back): rounded-rect ring with bevelled
+// inner+outer edges — the raised plastic border around the insert.
+function frameGeo(){
+  const k='frame'; if(_geoCache.has(k))return _geoCache.get(k);
+  const sh=roundedRectShape(CW-0.001,CH-0.001,0.004);
+  const hole=roundedRectShape(0.0995,0.1615,0.0025);
+  sh.holes.push(new THREE.Path(hole.getPoints(48).reverse()));
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0006,bevelEnabled:true,
+    bevelThickness:0.0011,bevelSize:0.001,bevelSegments:8,curveSegments:14,steps:1});
+  geo.translate(0,0,-0.0003); geo.computeVertexNormals();
+  _geoCache.set(k,geo); return geo;
+}
+// Curved paper fillet where front/back panel wraps into the spine:
+// quarter-cylinder, UVs sliced to the spine texture's edge strip so the
+// print bends round the corner instead of meeting at a hard junction.
+function filletGeo(frontSide){
+  const k='fillet'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
+  const r=0.0026;
+  const geo=new THREE.CylinderGeometry(r,r,0.161,20,1,true,
+    frontSide?Math.PI:Math.PI*1.5,Math.PI/2);
+  const uv=geo.attributes.uv;
+  for(let i=0;i<uv.count;i++) uv.setX(i,frontSide?0.92+uv.getX(i)*0.08:uv.getX(i)*0.08);
+  _geoCache.set(k,geo); return geo;
+}
+
+// Rounded-corner print panel (99 x 161mm) with 0-1 UVs.
+function printGeo(){
+  const k='print'; if(_geoCache.has(k))return _geoCache.get(k);
+  const geo=new THREE.ShapeGeometry(roundedRectShape(0.099,0.161,0.002),24);
+  const pos=geo.attributes.position, uv=geo.attributes.uv;
+  for(let i=0;i<pos.count;i++) uv.setXY(i,pos.getX(i)/0.099+0.5,pos.getY(i)/0.161+0.5);
+  _geoCache.set(k,geo); return geo;
+}
+let _plasticTex,_shellMats;
 function plasticTex(){ if(_plasticTex)return _plasticTex;
   _plasticTex=ctex(512,512,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
     const r=seeded('plastic'); for(let i=0;i<27000;i++){ const v=110+r()*40|0;
@@ -137,58 +185,68 @@ function plasticTex(){ if(_plasticTex)return _plasticTex;
 function shellMats(s2){ _shellMats??={};
   if(_shellMats[s2])return _shellMats[s2];
   const bump=plasticTex();
+  // Moulded PP: glossy but not glass — clearcoat over a slightly rough
+  // body, env reflections carry the edge highlights. Transmission is
+  // avoided (46 transmissive cases = a full extra scene render); thin
+  // opacity + clearcoat reads the same at shelf scale.
   const shell=new THREE.MeshPhysicalMaterial({
-    color:s2?0xd80012:0xf4f7f5, transparent:true, opacity:s2?0.09:0.06,
-    roughness:0.12, metalness:0, clearcoat:1, clearcoatRoughness:0.08,
-    ior:1.46, envMapIntensity:1.0, bumpMap:bump, bumpScale:0.02,
+    color:s2?0xd80012:0xf2f5f3, transparent:true, opacity:s2?0.13:0.08,
+    roughness:0.28, metalness:0, clearcoat:1, clearcoatRoughness:0.12,
+    ior:1.49, envMapIntensity:1.5, bumpMap:bump, bumpScale:0.012,
     depthWrite:false, side:THREE.FrontSide});
-  const rim=new THREE.MeshPhysicalMaterial({
-    color:s2?0xc00010:0xe9edeb, transparent:true, opacity:s2?0.28:0.20,
-    roughness:0.22, clearcoat:0.9, clearcoatRoughness:0.15,
-    envMapIntensity:1.1, bumpMap:bump, bumpScale:0.03, depthWrite:false});
-  const seam=new THREE.MeshStandardMaterial({color:s2?0xa0000e:0x9aa19d,roughness:0.55});
-  const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.9});
-  return _shellMats[s2]={shell,rim,seam,paper};
+  const frame=new THREE.MeshPhysicalMaterial({
+    color:s2?0xc40011:0xe8ecea, transparent:true, opacity:s2?0.62:0.42,
+    roughness:0.3, clearcoat:0.9, clearcoatRoughness:0.18,
+    envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:false});
+  const seam=new THREE.MeshStandardMaterial({color:s2?0x8f000c:0x8b918c,roughness:0.6});
+  const paper=new THREE.MeshStandardMaterial({color:0xf3efe4,roughness:0.92});
+  return _shellMats[s2]={shell,frame,seam,paper};
 }
 function buildCase(g,front,back,spineMat){
   const s2=isS2(g), M=shellMats(s2), grp=new THREE.Group();
-  _shellGeo??=roundedShellGeo();
-  // Paper insert, inset inside shell; edges are paper, never spine print.
-  const insert=new THREE.Mesh(boxGeo(CW-0.0012,CH-0.0012,CD-0.0028),
-    [M.paper,M.paper,M.paper,M.paper,front,back]);
-  insert.castShadow=insert.receiveShadow=true; grp.add(insert);
-  // Printed spine insert on spine edge only.
-  const spine=new THREE.Mesh(planeGeo(CD-0.0012,CH-0.0012,3,24),spineMat);
-  spine.rotation.y=-Math.PI/2; spine.position.x=-(CW-0.0012)/2-0.0001; grp.add(spine);
-  // Translucent rounded shell over everything.
-  const shell=new THREE.Mesh(_shellGeo,M.shell); shell.renderOrder=4; grp.add(shell);
-  const add=(geo,mat,x,y,z,rz=0,rx=0)=>{ const m=new THREE.Mesh(geo,mat);
-    m.position.set(x,y,z); m.rotation.z=rz; m.rotation.x=rx; m.renderOrder=5; grp.add(m); return m; };
-  // Perimeter rim (front+back lips of the plastic tray).
-  for(const zc of [CD/2-0.0011,-CD/2+0.0011]){
-    add(boxGeo(CW-0.002,0.0016,0.0022),M.rim,0,CH/2-0.0008,zc);
-    add(boxGeo(CW-0.002,0.0016,0.0022),M.rim,0,-CH/2+0.0008,zc);
-    add(boxGeo(0.0016,CH-0.002,0.0022),M.rim,-CW/2+0.0008,0,zc);
-    add(boxGeo(0.0016,CH-0.002,0.0022),M.rim,CW/2-0.0008,0,zc);
+  const add=(geo,mat,x=0,y=0,z=0,ry=0,rx=0,rz=0)=>{ const m=new THREE.Mesh(geo,mat);
+    m.position.set(x,y,z); m.rotation.set(rx,ry,rz); grp.add(m); return m; };
+  // Paper insert core: 99 x 161mm panels (researched wrap size), inset
+  // inside the shell; front/back print on its faces, paper edges else.
+  const core=add(slabGeo(0.099,0.161,CD-0.0022,0.002,0.001),M.paper);
+  core.castShadow=core.receiveShadow=true;
+  add(printGeo(),front,0,0,(CD-0.0022)/2+0.00015);
+  add(printGeo(),back,0,0,-(CD-0.0022)/2-0.00015,Math.PI);
+  // Printed spine panel 10 x 161mm, recessed 0.6mm behind shell edge,
+  // with curved wrap fillets into front and back panels.
+  const spine=add(planeGeo(0.0098,0.161,6,32),spineMat,-0.0497,0,0,-Math.PI/2);
+  spine.material.side=THREE.DoubleSide;
+  add(filletGeo(true),spineMat,-0.0469,0,(CD-0.0022)/2+0.00015);
+  add(filletGeo(false),spineMat,-0.0469,0,-(CD-0.0022)/2-0.00015);
+  // Outer shell: full moulded slab, 4mm plan corners, 2.4mm face-edge
+  // radius (vs 1.1mm before — the sharp-slab defect).
+  const shell=add(slabGeo(CW,CH,CD,0.0042,0.0024),M.shell); shell.renderOrder=6;
+  // Raised tray frames front+back around the inset artwork.
+  for(const sgn of [1,-1]){
+    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0012),sgn>0?0:Math.PI);
+    f.renderOrder=5;
   }
-  // Spine hinge: thicker shell strip + three hinge knuckles.
-  add(boxGeo(0.0018,CH-0.004,CD-0.001),M.rim,-CW/2+0.0009,0,0);
-  const knuckle=_geoCache.get('knuckle')||_geoCache.set('knuckle',new THREE.CylinderGeometry(0.0016,0.0016,0.018,30,3)).get('knuckle');
-  for(const y of [-CH*0.32,0,CH*0.32]) add(knuckle,M.rim,-CW/2+0.0008,y,0);
-  // Opening edge (+x): two shell lips with a dark centre seam + thumb notch.
-  add(boxGeo(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,CD*0.27);
-  add(boxGeo(0.0018,CH-0.006,CD*0.36),M.rim,CW/2-0.0009,0,-CD*0.27);
-  add(boxGeo(0.0012,CH-0.01,0.0016),M.seam,CW/2-0.0006,0,0);
-  add(boxGeo(0.0016,0.02,0.004),M.seam,CW/2-0.0008,0,0);
-  // Top/bottom edges: seam groove along centre + two clasps near opening.
-  for(const yc of [CH/2-0.0007,-CH/2+0.0007]){
-    add(boxGeo(CW-0.01,0.0014,0.0016),M.seam,0,yc,0);
-    for(const xc of [CW*0.18,CW*0.38])
-      add(boxGeo(0.012,0.0022,CD*0.55),M.rim,xc,yc,0);
+  // Spine living-hinge web + three knuckles, tucked at the edge.
+  const hinge=add(slabGeo(0.0022,CH-0.012,CD-0.002,0.001,0.0009),M.frame,-CW/2+0.0011);
+  hinge.renderOrder=5;
+  const knuckle=_geoCache.get('knuckle')||_geoCache.set('knuckle',
+    new THREE.CylinderGeometry(0.0019,0.0019,0.02,36,3)).get('knuckle');
+  for(const y of [-CH*0.32,0,CH*0.32]){ const kn=add(knuckle,M.frame,-CW/2+0.0016,y,0); kn.renderOrder=5; }
+  // Opening edge: two rounded lips, centre seam groove, thumb notch.
+  for(const sgn of [1,-1]){
+    const lip=add(slabGeo(0.0024,CH-0.01,CD*0.4,0.001,0.001),M.frame,
+      CW/2-0.0012,0,sgn*CD*0.27); lip.renderOrder=5;
   }
-  // Shallow channel lines front/back near spine (moulded detail).
-  for(const zc of [CD/2+0.0002,-CD/2-0.0002])
-    add(boxGeo(0.0006,CH-0.02,0.0004),M.rim,-CW/2+0.0035,0,zc);
+  add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0005);
+  add(slabGeo(0.0014,0.022,0.0042,0.0006,0.0005),M.seam,CW/2-0.0007);
+  // Top/bottom: two-half seam line + two closure clasps near opening.
+  for(const sgn of [1,-1]){
+    add(slabGeo(CW-0.016,0.0012,0.0014,0.0005,0.0004),M.seam,0,sgn*(CH/2-0.0006));
+    for(const xc of [CW*0.16,CW*0.36]){
+      const cl=add(slabGeo(0.013,0.002,CD*0.52,0.0008,0.0007),M.frame,xc,sgn*(CH/2-0.001));
+      cl.renderOrder=5;
+    }
+  }
   return grp;
 }
 function envTexture(dark){ const t=ctex(1024,512,(x,w,h)=>{
