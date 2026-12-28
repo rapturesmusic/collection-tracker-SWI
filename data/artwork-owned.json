@@ -71,7 +71,7 @@
  "cyberpunk-2077-ultimate-edition:switch2": {
   "cover": "https://gamesdb-images.launchbox-app.com/r2_91205e1a-4e87-43b9-a842-02bffcb9c46d.jpg",
   "back": "https://gamesdb-images.launchbox-app.com/r2_71187f6c-df94-4d41-96be-4326045167c8.jpg",
-  "wrap": "assets/scans/cyberpunk-2077-ultimate-edition-wrap.webp"
+  "wrap": "assets/scans/cyberpunk-2077-ultimate-edition-wrap.svg"
  },
  "devil-may-cry-5-devil-hunter-edition:switch2": {
   "cart": "https://archive.org/download/devil-may-cry-5-devil-hunter-edition-switch-2-pal-en-1-cover-1/Devil%20May%20Cry%205%20Devil%20Hunter%20Edition%20Switch%202%20PAL%20EN%20%282%29%20cart.jpg",
@@ -172,11 +172,11 @@
   "back": "https://gamesdb-images.launchbox-app.com/r2_c82ff6e9-5477-4298-8b07-58061fa5474a.jpg"
  },
  "metaphor-refantazio:switch2": {
-  "wrap": "assets/scans/metaphor-refantazio-wrap.webp"
+  "wrap": "assets/scans/metaphor-refantazio-wrap.svg"
  },
  "rayman-legends-retold:switch2": {
-  "wrap": "assets/scans/rayman-legends-retold-wrap.webp",
-  "cart": "assets/scans/rayman-legends-retold-cart.webp"
+  "wrap": "assets/scans/rayman-legends-retold-wrap.svg",
+  "cart": "assets/scans/rayman-legends-retold-cart.svg"
  },
  "resident-evil-7-biohazard-gold-edition:switch2": {
   "wrap": "https://i.redd.it/c7kpve3bmepg1.jpg"
