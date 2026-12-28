@@ -1,6 +1,6 @@
-import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261228-shine1';
-import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261228-shine1';
-import { renderShelf } from './shelf.js?v=20261228-shine1';
+import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js?v=20261228-share1';
+import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js?v=20261228-share1';
+import { renderShelf } from './shelf.js?v=20261228-share1';
 
 const cfg = window.CT_CONFIG || {};
 const configured = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
@@ -199,7 +199,8 @@ async function renderShelfView(){
   app.innerHTML=`<h2>Your shelf</h2>${statsHTML()}<div id="shelfHost"></div>
   <p class="mut">Wall-mounted ledges, spine-out. Pull a case out, flick to spin a full 360° with momentum, pinch/scroll or +/− to zoom.</p>`;
   const games=owned.map(o=>({...byId.get(o.game_id),_platform:o.platform})).filter(g=>g.title);
-  shelfApi=await renderShelf($('#shelfHost'),games);
+  shelfApi=await renderShelf($('#shelfHost'),games,null,{username:profile?.username||'collector',
+    count:owned.length,tier:collectorTier(completedSeries().length).cur?.[0]||''});
 }
 async function renderTrophies(){
   const done=completedSeries(), tier=collectorTier(done.length);
