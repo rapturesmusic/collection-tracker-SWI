@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear9';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-shine1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -257,13 +257,16 @@ function printGeo(){
 function sleeveGeo(){
   const k='sleeveWrap'; if(_geoCache.has(k))return _geoCache.get(k);
   const path=[]; // [x,z] cross-section, opening-front -> spine -> opening-back
-  path.push([0.051,0.00495],[-0.0517,0.00495]);
-  for(let i=1;i<=12;i++){ const t=i/12*Math.PI/2; // front corner arc r=0.75mm
+  // Flat faces subdivided (48) so specular highlight interpolation stays
+  // high-resolution across the cover; end points duplicated by the arc
+  // start so corner normals never bend the flat face shading.
+  for(let i=0;i<=48;i++) path.push([0.051-(0.051+0.0517)*i/48,0.00495]);
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2; // front corner arc r=0.75mm
     path.push([-0.0517-0.00075*Math.sin(t),0.0042+0.00075*Math.cos(t)]); }
   path.push([-0.05245,-0.0042]); // spine face of the sleeve
-  for(let i=1;i<=12;i++){ const t=i/12*Math.PI/2; // back corner arc
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2; // back corner arc
     path.push([-0.05245+0.00075*(1-Math.cos(t)),-0.0042-0.00075*Math.sin(t)]); }
-  path.push([0.051,-0.00495]);
+  for(let i=1;i<=48;i++) path.push([-0.0517+(0.051+0.0517)*i/48,-0.00495]);
   const pos=[],uv=[],idx=[],y=0.0805; // ends flush where the caps begin
   path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
     if(i<path.length-1){ const a=i*2; idx.push(a,a+2,a+1, a+1,a+2,a+3); } });
@@ -337,9 +340,9 @@ function shellMats(s2){ _shellMats??={};
   // sleeve adds only crisp sliding specular highlights and no milky
   // diffuse wash — print saturation/contrast stays untouched.
   const sleeve=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.018,
-    roughness:0.025, metalness:0, clearcoat:1, clearcoatRoughness:0.025,
-    ior:1.5, envMapIntensity:1.35, specularIntensity:1.35, depthWrite:false,
+    color:0xffffff, transparent:true, opacity:0.016,
+    roughness:0.012, metalness:0, clearcoat:1, clearcoatRoughness:0.012,
+    ior:1.5, envMapIntensity:1.5, specularIntensity:1.45, depthWrite:false,
     side:THREE.DoubleSide});
   // Selected case only: true transmission plastic (one case, so the
   // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
@@ -350,8 +353,8 @@ function shellMats(s2){ _shellMats??={};
   // only in frame/edge plastic outside the print area, never as a tint
   // or attenuation over artwork. Reflections only.
   const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:0xffffff,roughness:0.035,thickness:0.0005,clearcoat:1,
-    clearcoatRoughness:0.03,envMapIntensity:1.0,specularIntensity:1.3,
+    color:0xffffff,roughness:0.018,thickness:0.0005,clearcoat:1,
+    clearcoatRoughness:0.015,envMapIntensity:1.15,specularIntensity:1.45,
     attenuationColor:new THREE.Color(0xffffff),
     attenuationDistance:1,side:THREE.DoubleSide});
   const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
@@ -440,7 +443,7 @@ function buildCase(g,front,back,spineMat){
 // Indoor room environment (equirect, PMREM'd at use): warm walls, ceiling,
   // floor, one large soft window upper-left (the key reflection), a smaller
   // cool window right, warm lamp glow. Reflections + fill light source.
-function envTexture(dark){ const t=ctex(2048,1024,(x,w,h)=>{
+function envTexture(dark,hi){ const S=hi?2:1; const t=ctex(2048*S,1024*S,(x)=>{ x.scale(S,S); const w=2048,h=1024;
     const wall=x.createLinearGradient(0,0,0,h);
     if(dark){ wall.addColorStop(0,'#3a332a'); wall.addColorStop(.45,'#2b251e');
       wall.addColorStop(.72,'#1d1914'); wall.addColorStop(1,'#120f0c'); }
@@ -475,8 +478,24 @@ function envTexture(dark){ const t=ctex(2048,1024,(x,w,h)=>{
     x.fillStyle=lamp; x.fillRect(0,h*0.4,w*0.24,h*0.45);
     x.fillStyle=dark?'rgba(0,0,0,.45)':'rgba(74,60,44,.35)';
     x.fillRect(w*0.52,h*0.30,w*0.10,h*0.20); x.fillRect(w*0.90,h*0.26,w*0.07,h*0.26);
+    // Fine structure for crisp high-res reflections: window frame edges,
+    // extra mullions, ceiling light strip, shelf/picture edges.
+    x.strokeStyle=dark?'rgba(255,240,215,.85)':'rgba(255,255,255,.95)'; x.lineWidth=3;
+    x.strokeRect(w*0.20,h*0.13,w*0.20,h*0.34);
+    x.strokeRect(w*0.735,h*0.22,w*0.09,h*0.24);
+    x.fillStyle='rgba(70,58,44,.5)';
+    x.fillRect(w*0.25,h*0.13,3,h*0.34); x.fillRect(w*0.35,h*0.13,3,h*0.34);
+    x.fillRect(w*0.20,h*0.21,w*0.20,3); x.fillRect(w*0.20,h*0.38,w*0.20,3);
+    x.fillStyle=dark?'rgba(255,225,180,.9)':'rgba(255,252,240,.95)';
+    x.fillRect(w*0.42,h*0.055,w*0.34,7); // ceiling light strip
+    x.fillRect(w*0.05,h*0.10,w*0.10,5);
+    x.fillStyle='rgba(60,48,36,.55)';
+    x.fillRect(w*0.52,h*0.30,w*0.10,4); x.fillRect(w*0.52,h*0.496,w*0.10,4);
+    x.fillRect(w*0.60,h*0.56,w*0.26,6); x.fillRect(w*0.08,h*0.74,w*0.30,6);
   });
-  t.mapping=THREE.EquirectangularReflectionMapping; return t; }
+  t.mapping=THREE.EquirectangularReflectionMapping;
+  t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter;
+  t.generateMipmaps=true; t.anisotropy=MAXANISO; return t; }
 
 export async function renderShelf(container, games, onInfo){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
@@ -500,7 +519,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
-  MAXANISO=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  MAXANISO=renderer.capabilities.getMaxAnisotropy();
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.VSMShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; // Neutral needs three>=162
   renderer.toneMappingExposure=1.06;
@@ -510,7 +529,7 @@ async function buildShelf(container, games, onInfo, initialAngle){
   scene.fog=new THREE.Fog(dark?0x2e2a24:0xaca396,1.6,3.4);
   const pmrem=new THREE.PMREMGenerator(renderer);
   const envCache={};
-  const envFor=d=>{ envCache[d]??=pmrem.fromEquirectangular(envTexture(d)).texture;
+  const envFor=d=>{ envCache[d]??=pmrem.fromEquirectangular(envTexture(d,!coarse)).texture; // 4096x2048 desktop, 2048x1024 mobile
     return envCache[d]; };
   scene.environment=envFor(dark);
   const camera=new THREE.PerspectiveCamera(38,1,0.05,4);
