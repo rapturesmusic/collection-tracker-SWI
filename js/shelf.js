@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case3';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-case4';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -147,9 +147,9 @@ function frameGeo(){
   const sh=roundedRectShape(CW-0.001,CH-0.001,0.004);
   const hole=roundedRectShape(0.098,0.160,0.0025);
   sh.holes.push(new THREE.Path(hole.getPoints(48).reverse()));
-  const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0012,bevelEnabled:true,
-    bevelThickness:0.0013,bevelSize:0.0011,bevelSegments:8,curveSegments:14,steps:1});
-  geo.translate(0,0,-0.0006); geo.computeVertexNormals();
+  const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0005,bevelEnabled:true,
+    bevelThickness:0.0005,bevelSize:0.0005,bevelSegments:6,curveSegments:14,steps:1});
+  geo.translate(0,0,-0.00025); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
 // Curved paper fillet where front/back panel wraps into the spine:
@@ -190,12 +190,12 @@ function shellMats(s2){ _shellMats??={};
   // avoided (46 transmissive cases = a full extra scene render); thin
   // opacity + clearcoat reads the same at shelf scale.
   const shell=new THREE.MeshPhysicalMaterial({
-    color:s2?0xf4003c:0xe9e6da, transparent:true, opacity:s2?0.10:0.09,
+    color:s2?0xf4003c:0xe9e6da, transparent:true, opacity:s2?0.05:0.06,
     roughness:s2?0.2:0.42, metalness:0, clearcoat:1, clearcoatRoughness:0.12,
     ior:1.49, envMapIntensity:1.5, bumpMap:bump, bumpScale:0.012,
     depthWrite:false, side:THREE.FrontSide});
   const frame=new THREE.MeshPhysicalMaterial({
-    color:s2?0xe6002e:0xf0ede2, transparent:true, opacity:s2?0.78:0.55,
+    color:s2?0xe6002e:0xf0ede2, transparent:true, opacity:s2?0.48:0.38,
     roughness:s2?0.18:0.38, clearcoat:1, clearcoatRoughness:0.18,
     envMapIntensity:1.25, bumpMap:bump, bumpScale:0.015, depthWrite:false});
   const seam=new THREE.MeshStandardMaterial({color:s2?0x8f000c:0x8b918c,roughness:0.6});
@@ -214,7 +214,7 @@ function buildCase(g,front,back,spineMat){
   add(printGeo(),back,0,0,-(CD-0.0022)/2-0.00015,Math.PI);
   // Printed spine panel 10 x 161mm, recessed 0.6mm behind shell edge,
   // with curved wrap fillets into front and back panels.
-  const spine=add(planeGeo(0.0098,0.161,6,32),spineMat,-0.0497,0,0,-Math.PI/2);
+  const spine=add(planeGeo(0.0102,0.161,6,32),spineMat,-0.0517,0,0,-Math.PI/2);
   spine.material.side=THREE.DoubleSide;
   add(filletGeo(true),spineMat,-0.0469,0,(CD-0.0022)/2+0.00015);
   add(filletGeo(false),spineMat,-0.0469,0,-(CD-0.0022)/2-0.00015);
@@ -223,15 +223,11 @@ function buildCase(g,front,back,spineMat){
   const shell=add(slabGeo(CW,CH,CD,0.0045,0.0024),M.shell); shell.renderOrder=6;
   // Raised tray frames front+back around the inset artwork.
   for(const sgn of [1,-1]){
-    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0016),sgn>0?0:Math.PI);
+    const f=add(frameGeo(),M.frame,0,0,sgn*(CD/2-0.0008),sgn>0?0:Math.PI);
     f.renderOrder=5;
   }
-  // Spine living-hinge web + three knuckles, tucked at the edge.
-  const hinge=add(slabGeo(0.0022,CH-0.012,CD-0.002,0.001,0.0009),M.frame,-CW/2+0.0011);
-  hinge.renderOrder=5;
-  const knuckle=_geoCache.get('knuckle')||_geoCache.set('knuckle',
-    new THREE.CylinderGeometry(0.0019,0.0019,0.02,36,3)).get('knuckle');
-  for(const y of [-CH*0.32,0,CH*0.32]){ const kn=add(knuckle,M.frame,-CW/2+0.0016,y,0); kn.renderOrder=5; }
+  // No hinge web/knuckles over the spine: real spine-out view is just
+  // printed spine + thin shell edges (frame/hinge strips washed pink).
   // Opening edge: two rounded lips, centre seam groove, thumb notch.
   for(const sgn of [1,-1]){
     const lip=add(slabGeo(0.0024,CH-0.01,CD*0.4,0.001,0.001),M.frame,
