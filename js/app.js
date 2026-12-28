@@ -1,4 +1,4 @@
-import { coverHTML, hydrateCovers, escapeHtml } from './artwork.js';
+import { coverHTML, hydrateCovers, escapeHtml, scanFor, displayUrl } from './artwork.js';
 import { validBarcode, scanWithCamera, scanPhoto } from './barcode.js';
 import { renderShelf } from './shelf.js';
 
@@ -104,7 +104,7 @@ function renderSets(){
 }
 async function gameDetail(g){
   if(!g) return; const mine=owned.filter(o=>o.game_id===g.id);
-  modal(`<div class="cols"><div>${coverHTML(g,!mine.length)}<p class="mono mut">Artwork resolved at runtime; placeholder shown if no scan/art found.</p></div>
+  modal(`<div class="cols"><div>${coverHTML(g,!mine.length)}<div id="scanPanels"></div></div>
   <div><h2>${escapeHtml(g.title)}</h2><p class="mono">${escapeHtml(g.series)}${g.year?' · '+g.year:''}</p>
   <p>${g.platforms.map(p=>`<span class="pill">${p==='switch2'?'Switch 2':'Switch'}</span>`).join('')}</p>
   ${profile?g.platforms.map(p=>{const has=mine.some(o=>o.platform===p);
@@ -114,6 +114,13 @@ async function gameDetail(g){
      <p><button id="saveNote">Save note</button></p>`:'<p>Sign in to unlock, wishlist and add notes.</p>'}
   </div></div>`);
   hydrateCovers($('#modalCard'),byId);
+  scanFor({...g,_platform:mine[0]?.platform}).then(scan=>{
+    const host=$('#scanPanels'); if(!host||!scan) return;
+    const panels=[['Cover',scan.cover],['Spine',scan.spine],['Back',scan.back],['Cartridge',scan.cart],['Full wrap',scan.wrap]]
+      .filter(([,u])=>u);
+    if(panels.length) host.innerHTML='<p class="mono mut">Retail scans</p><div class="scanrow">'
+      +panels.map(([label,u])=>`<figure><img loading="lazy" alt="${label}" src="${displayUrl(u)}"><figcaption>${label}</figcaption></figure>`).join('')+'</div>';
+  }).catch(()=>{});
   $('#modalCard').querySelectorAll('[data-own]').forEach(b=>b.onclick=async()=>{
     const p=b.dataset.own, has=mine.some(o=>o.platform===p);
     if(has) await setOwned(g,p,false,'scan');
@@ -305,7 +312,8 @@ function renderAuth(register=false){
         toast('Account created — sign in'); view='login'; render(); return;
       }
       const ident=$('#ident').value.trim();
-      if(ident.includes('@')){ const {error}=await sb.auth.signInWithPassword({email:ident,password:$('#pass').value});
+      const isEmail=/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ident);
+      if(isEmail){ const {error}=await sb.auth.signInWithPassword({email:ident,password:$('#pass').value});
         if(error) throw new Error('Email/username or password is incorrect.'); }
       else { const r=await fetch(`${cfg.supabaseUrl}/functions/v1/login-username`,{method:'POST',
           headers:{'Content-Type':'application/json',apikey:cfg.supabaseAnonKey},
