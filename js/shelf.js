@@ -7,7 +7,7 @@ import { coverUrl } from './artwork.js';
 // small info box. Print is unlit; the dim plane always tracks BEHIND the
 // pulled case's rotated extent (no diagonal line across the case).
 const CW=0.105,CH=0.17;
-let CD=0.0105; // Angle 1; Angle 2 (Muse copy) uses 0.011
+const CD=0.0105;
 // Shelf geometry (metres, both angles): wall face z=-0.085. A spine-out case
 // occupies CW (105mm) of depth. Case centre z=CASE_Z puts its back at
 // -0.078 (7mm off wall) and spine front at +0.027. Ledge spans z -0.082..+0.034
@@ -49,8 +49,7 @@ function spineTex(g){ const s2=isS2(g); return ctex(96,1024,(x,w,h)=>{
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-let ANGLE=1;
-function faceTex(g,kind,img){ const s2=isS2(g); return ctex(ANGLE===2?520:512,ANGLE===2?850:832,(x,w,h)=>{
+function faceTex(g,kind,img){ const s2=isS2(g); return ctex(512,832,(x,w,h)=>{
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -75,16 +74,16 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(ANGLE===2?520:512,AN
 export async function renderShelf(container, games, onInfo){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
   container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
-  const stage=container.querySelector('#shelfStage'); let current=null;
-  async function show(a){ angle=a; try{localStorage.setItem('ct-shelf-angle',String(a));}catch(e){}
-    container.querySelectorAll('[data-angle]').forEach(b=>b.classList.toggle('active',+b.dataset.angle===a));
-    current?.dispose?.(); stage.innerHTML=''; current=await buildShelf(stage,games,onInfo,a); }
-  container.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{ if(+b.dataset.angle!==angle) show(+b.dataset.angle); });
-  await show(angle);
-  return {dispose(){ current?.dispose?.(); }};
+  const stage=container.querySelector('#shelfStage');
+  const shelf=await buildShelf(stage,games,onInfo,angle);
+  const mark=()=>container.querySelectorAll('[data-angle]').forEach(b=>b.classList.toggle('active',+b.dataset.angle===angle));
+  mark();
+  container.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{ const a=+b.dataset.angle;
+    if(a!==angle){ angle=a; try{localStorage.setItem('ct-shelf-angle',String(a));}catch(e){} mark(); shelf.setAngle(a); } });
+  return shelf;
 }
-async function buildShelf(container, games, onInfo, angle){
-  ANGLE=angle; CD=angle===2?0.011:0.0105;
+async function buildShelf(container, games, onInfo, initialAngle){
+  let angle=initialAngle;
   container.innerHTML=`<div id="shelfWrap"><div id="shelfCtl">
     <button id="shPrev" aria-label="Previous case">‹</button><button id="shNext" aria-label="Next case">›</button>
     <button id="shZoomIn">+</button><button id="shZoomOut">−</button>
@@ -97,9 +96,9 @@ async function buildShelf(container, games, onInfo, angle){
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.NeutralToneMapping;
   wrapEl.appendChild(renderer.domElement);
   const scene=new THREE.Scene(); scene.background=new THREE.Color(0xe7ddca);
-  if(angle===1) scene.fog=new THREE.Fog(0xe7ddca,1.6,3.4);
-  const camera=new THREE.PerspectiveCamera(angle===2?42:38,1,0.01,10);
-  scene.add(angle===2?new THREE.AmbientLight(0xffffff,1.15):new THREE.HemisphereLight(0xfff4e0,0x8a7a63,0.85));
+  scene.fog=new THREE.Fog(0xe7ddca,1.6,3.4);
+  const camera=new THREE.PerspectiveCamera(38,1,0.01,10);
+  scene.add(new THREE.HemisphereLight(0xfff4e0,0x8a7a63,0.85));
   const key=new THREE.DirectionalLight(0xffe9c4,2.4); key.position.set(0.55,0.85,0.9);
   key.castShadow=true; key.shadow.mapSize.set(2048,2048);
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
@@ -109,18 +108,16 @@ async function buildShelf(container, games, onInfo, angle){
   const wall=new THREE.Mesh(new THREE.PlaneGeometry(4.4,2.6),
     new THREE.MeshStandardMaterial({map:wallTex(),roughness:.96}));
   wall.position.z=-0.085; wall.receiveShadow=true; scene.add(wall);
-  const wide=wrapEl.clientWidth>wrapEl.clientHeight*1.15;
-  const rows=angle===2?3:(games.length>28?(wide?2:3):games.length>10?2:1);
-  const perRow=angle===2?Math.min(14,Math.max(6,Math.ceil(games.length/3)||6))
-    :Math.max(6,Math.ceil(games.length/rows)||6);
-  const sections=angle===2?Math.max(1,Math.ceil(games.length/(perRow*3))):1;
-  const gap=angle===2?0.001:0.0035;
-  const rowGap=angle===2?0.24:0.235, topY=(rows-1)*rowGap/2;
-  const shelfW=Math.max(0.52,perRow*(CD+gap)+0.16)*sections;
+  const rows=games.length<=12?1:(games.length>72?3:2);
+  const perRow=Math.max(1,Math.ceil(games.length/rows)||1);
+  const gap=0.0035, pitch=CD+gap;
+  const rowGap=0.215, topY=(rows-1)*rowGap/2;
+  const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
+  const contentH=(rows-1)*rowGap+CH+0.105;
   const oak=new THREE.MeshStandardMaterial({map:oakTex(),roughness:.62});
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
   const steel=new THREE.MeshStandardMaterial({color:0x232120,roughness:.45,metalness:.72});
-  for(let sec=0;sec<sections;sec++) for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
+  for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
     const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),oak);
     ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.castShadow=ledge.receiveShadow=true; scene.add(ledge);
     const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),oak);
@@ -139,7 +136,7 @@ async function buildShelf(container, games, onInfo, angle){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const shell=new THREE.MeshPhysicalMaterial({color:s2?0xc8000f:0xf1ede2,roughness:angle===2?.25:.28,clearcoat:.55,clearcoatRoughness:.35});
+    const shell=new THREE.MeshPhysicalMaterial({color:s2?0xc8000f:0xf1ede2,roughness:.26,clearcoat:.55,clearcoatRoughness:.35});
     const edge=new THREE.MeshPhysicalMaterial({color:s2?0xb0000d:0xe4ded0,roughness:.4,clearcoat:.4});
     const front=new THREE.MeshBasicMaterial({map:faceTex(g,'front')});
     const back=new THREE.MeshBasicMaterial({map:faceTex(g,'back')});
@@ -149,23 +146,15 @@ async function buildShelf(container, games, onInfo, angle){
       new THREE.MeshBasicMaterial({map:spineTex(g)}));
     spine.rotation.y=-Math.PI/2; spine.position.x=-CW/2-0.00035; mesh.add(spine);
     const spine2=spine.clone(); spine2.rotation.y=Math.PI/2; spine2.position.x=CW/2+0.00035; mesh.add(spine2);
-    const sec=Math.floor(i/(perRow*rows)), within=i%(perRow*rows);
-    const row=Math.floor(within/perRow), col=within%perRow;
-    const inRow=Math.min(perRow,games.length-sec*perRow*rows-row*perRow);
-    const secW=shelfW/sections, secX=-shelfW/2+secW*(sec+0.5);
-    const x0=secX-(inRow*(CD+gap))/2+CD/2;
-    const lean=angle===2?rng()*0.0262:(rng()-.5)*0.052;
-    // Pivot group at the case's bottom centre, sitting exactly on the ledge
-    // top (baseY). Lean rotates around that bottom edge (sideways, like a
-    // book), never the centre, so no float/sink; home y is raised by
-    // (CD/2)*sin|lean| so the lower bottom corner rests on, not in, the ledge.
-    // No random y/z jitter: every case is CH tall, bottoms flush, spine front
-    // at CASE_Z+CW/2=+0.027, behind the lip (back face +0.0275).
+    const row=Math.floor(i/perRow), col=i%perRow;
+    const inRow=Math.min(perRow,games.length-row*perRow);
+    const x0=-((inRow-1)*pitch)/2;
+    const lean=(rng()-.5)*0.04;
     const baseY=topY-row*rowGap-CH/2;
     const pivot=new THREE.Group();
     mesh.rotation.y=Math.PI/2; mesh.position.y=CH/2; pivot.add(mesh);
     pivot.userData={game:g,index:i,lean,
-      home:new THREE.Vector3(x0+col*(CD+gap),baseY+(CD/2)*Math.sin(Math.abs(lean)),CASE_Z)};
+      home:new THREE.Vector3(x0+col*pitch,baseY+(CD/2)*Math.sin(Math.abs(lean)),CASE_Z)};
     pivot.position.copy(pivot.userData.home);
     pivot.rotation.z=lean;
     scene.add(pivot); cases.push(pivot);
@@ -176,16 +165,21 @@ async function buildShelf(container, games, onInfo, angle){
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
   scene.add(dim);
   let pulled=null,rotY=0,rotX=0,vel=0,dragging=false,lastX=0,lastY=0,lastT=0,moved=0;
-  let camZ=1,panX=angle===2&&sections>1?-shelfW/2+shelfW/sections/2:0,panY=0; const pointers=new Map(); let pinchD=0;
+  let camZ=1,panX=0,panY=0; const pointers=new Map(); let pinchD=0;
   function fitZ(){ const a=wrapEl.clientWidth/Math.max(1,wrapEl.clientHeight);
-    const needW=((angle===2?shelfW/sections:shelfW)/2+0.03)/(Math.tan(THREE.MathUtils.degToRad(19))*a);
-    const needH=((rows-1)*rowGap/2+CH/2+0.09)/Math.tan(THREE.MathUtils.degToRad(19));
-    return Math.max(needW,needH,0.55); }
-  let baseZ=fitZ(); camZ=baseZ;
+    const tan=Math.tan(THREE.MathUtils.degToRad(19));
+    return Math.max((shelfW/2+0.012)/(tan*a),(contentH/2+0.012)/tan,0.4); }
+  let baseZ=1; camZ=1;
   const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
-  function resize(){ const w=wrapEl.clientWidth,h=wrapEl.clientHeight; if(!w||!h)return;
+  function resize(){ const availW=container.clientWidth||wrapEl.clientWidth; if(!availW)return;
+    if(!document.fullscreenElement&&!wrapEl.classList.contains('immersive')){
+      const ratio=shelfW/contentH, maxH=Math.min(innerHeight*0.78,720);
+      const h=Math.max(320,Math.min(maxH,availW/ratio)), w=Math.min(availW,h*ratio);
+      wrapEl.style.width=w+'px'; wrapEl.style.height=h+'px'; wrapEl.style.margin='0 auto';
+    } else { wrapEl.style.width=''; wrapEl.style.height=''; }
+    const w=wrapEl.clientWidth,h=wrapEl.clientHeight; if(!w||!h)return;
     renderer.setSize(w,h); camera.aspect=w/h; camera.updateProjectionMatrix();
-    const nb=fitZ(); if(Math.abs(camZ-baseZ)<0.01) camZ=nb; baseZ=nb; }
+    const nb=fitZ(); if(Math.abs(camZ-baseZ)<0.01||baseZ===1) camZ=nb; baseZ=nb; }
   resize(); addEventListener('resize',resize);
   document.addEventListener('fullscreenchange',()=>setTimeout(resize,120));
   function pull(mesh){ if(pulled&&pulled!==mesh) putBack(true); pulled=mesh; rotY=0;rotX=0;vel=0;
@@ -237,10 +231,13 @@ async function buildShelf(container, games, onInfo, angle){
     else (wrapEl.requestFullscreen?.()||Promise.reject()).catch(()=>wrapEl.classList.toggle('immersive'));
     setTimeout(resize,300); };
   let prev=performance.now(),frames=0;
+  let camOX=angle===2?0:0.16, camOY=angle===2?0:0.10, lookF=angle===2?1:0.85;
   let raf; (function animate(now){ raf=requestAnimationFrame(animate); const dt=Math.min(0.05,(now-prev)/1000); prev=now;
-    const tx=pulled?0:panX+(angle===2?0:camZ*0.16), ty=pulled?0.01:panY+(angle===2?0:camZ*0.10);
+    camOX+=((angle===2?0:0.16)-camOX)*0.07; camOY+=((angle===2?0:0.10)-camOY)*0.07;
+    lookF+=((angle===2?1:0.85)-lookF)*0.07;
+    const tx=pulled?0:panX+camZ*camOX, ty=pulled?0.01:panY+camZ*camOY;
     camera.position.lerp(new THREE.Vector3(tx,ty,camZ),0.08);
-    camera.lookAt(pulled?0:(angle===2?panX:panX*0.85),pulled?0.01:(angle===2?panY:panY*0.85),0);
+    camera.lookAt(pulled?0:panX*lookF,pulled?0.01:panY*lookF,0);
     for(const m of cases){ if(m===pulled) continue;
       if(m.userData.returning){ m.position.lerp(m.userData.home,0.18);
         m.children[0].position.y+=(CH/2-m.children[0].position.y)*0.18;
@@ -253,7 +250,7 @@ async function buildShelf(container, games, onInfo, angle){
       // is about the case centre; group rotY offset cancels the child's
       // spine-out quarter turn, so rotY=0 shows the front cover.
       pulled.children[0].position.y+=(0-pulled.children[0].position.y)*0.16;
-      pulled.position.lerp(new THREE.Vector3(angle===2?panX:0,0.01,Math.max(0.30,camZ*0.42)),0.16);
+      pulled.position.lerp(new THREE.Vector3(0,0.01,Math.max(0.30,camZ*0.42)),0.16);
       pulled.rotation.set(rotX,rotY-Math.PI/2,0);
       const extent=Math.abs(Math.sin(rotY))*CW/2+Math.abs(Math.cos(rotY))*CD/2;
       dim.position.z=pulled.position.z-extent-0.025;
@@ -263,5 +260,5 @@ async function buildShelf(container, games, onInfo, angle){
     if(++frames===3) wrapEl.dataset.ready='1';
   })(prev);
   if(!games.length) info.textContent='No unlocked games yet — scan a case to start your shelf.';
-  return {dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
+  return {setAngle(a){ angle=a; },dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
