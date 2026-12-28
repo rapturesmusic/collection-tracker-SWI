@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-pop2';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-pop3';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -24,7 +24,9 @@ function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.he
   const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
 // Print only: bypass ACES (which desaturates) so cover colours pop like
 // the physical print; scene/plastic keep filmic tone mapping.
-const printMat=map=>new THREE.MeshBasicMaterial({map,toneMapped:false});
+const printMat=map=>{ const m=new THREE.MeshBasicMaterial({map,toneMapped:false});
+  m.color.setRGB(1.05,1.05,1.05); return m; }; // >1 multiplier: print
+  // sits brighter than the ACES-toned scene around it, like real ink
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
 function oakTex(){ return ctex(2048,512,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
@@ -81,7 +83,7 @@ function wallMaps(dark){
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
 function spineTex(g){ const s2=isS2(g); return ctex(192,2048,(x,w0,h0)=>{ x.scale(2,2); const w=96,h=1024;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
-  x.fillStyle=s2?'rgba(255,255,255,.16)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
+  x.fillStyle=s2?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
   x.fillStyle=s2?'#fff':'#e60012'; x.beginPath(); if(x.roundRect)x.roundRect(18,16,w-36,64,10); else x.rect(18,16,w-36,64); x.fill();
   x.fillStyle=s2?'#d80012':'#fff';x.font='800 40px Archivo,sans-serif';x.textAlign='center';
   x.fillText(s2?'2':'S',w/2,62);
@@ -101,7 +103,7 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
     const scale=Math.max(w/iw,(h-74)/ih),dw=iw*scale,dh=ih*scale;
     x.save();x.beginPath();x.rect(0,74,w,h-74);x.clip();
-    x.filter='saturate(1.14) contrast(1.06) brightness(1.015)';
+    x.filter='saturate(1.28) contrast(1.10)';
     x.drawImage(img,(w-dw)/2,74+(h-74-dh)/2,dw,dh);x.filter='none';x.restore();
   } else {
     const hues=[8,28,200,150,265,330]; const hue=hues[Math.abs([...g.id].reduce((a,c)=>a+c.charCodeAt(0),0))%hues.length];
@@ -111,8 +113,8 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     wrap(x,kind==='back'?(g.series||g.title):g.title,30,230,w-60,64);
     x.font='26px "IBM Plex Mono",monospace';
     x.fillText(kind==='back'?'Back cover recreation':'Cover recreation',30,h-44); }
-  const sh=x.createLinearGradient(0,0,w,0);sh.addColorStop(0,'rgba(255,255,255,.08)');
-  sh.addColorStop(.08,'rgba(255,255,255,0)');sh.addColorStop(.94,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.06)');
+  const sh=x.createLinearGradient(0,0,w,0);sh.addColorStop(0,'rgba(255,255,255,.03)');
+  sh.addColorStop(.08,'rgba(255,255,255,0)');sh.addColorStop(.94,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.03)');
   x.fillStyle=sh;x.fillRect(0,0,w,h); }); }
 
 // Real retail scan texture, full-bleed (scan already carries the banner).
@@ -122,10 +124,11 @@ function scanTex(img,w,h,region){
   return ctex(w,h,(x)=>{
     const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
     const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
-    // Modest pop for print scans (they render toneMapped:false): +14%
-    // saturation, +6% contrast, +1.5% brightness — no channel clipping
-    // on typical scans. Canvas filter is a no-op where unsupported.
-    x.filter='saturate(1.14) contrast(1.06) brightness(1.015)';
+    // Strong pop for print scans (they render toneMapped:false): +28%
+    // saturation, +10% contrast, NO brightness lift (brightness was
+    // washing spines out at the default angle). Canvas filter is a
+    // no-op where unsupported.
+    x.filter='saturate(1.28) contrast(1.10)';
     x.drawImage(img,sx,0,sw,ih,0,0,w,h); x.filter='none';
   });
 }
@@ -277,7 +280,7 @@ function sleeveGeo(){
   for(let i=1;i<=48;i++) path.push([-0.0517+(0.051+0.0517)*i/48,-0.00495]);
   const pos=[],uv=[],idx=[],y=0.0805; // ends flush where the caps begin
   path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
-    if(i<path.length-1){ const a=i*2; idx.push(a,a+2,a+1, a+1,a+2,a+3); } });
+    if(i<path.length-1){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } }); // outward winding
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
@@ -347,11 +350,16 @@ function shellMats(s2){ _shellMats??={};
   // Shine, not glare: very low opacity + near-zero roughness so the
   // sleeve adds only crisp sliding specular highlights and no milky
   // diffuse wash — print saturation/contrast stays untouched.
+  // FrontSide ONLY (sleeveGeo winding is outward): DoubleSide also drew
+  // the sleeve's front/back faces projecting BEHIND the spine at the
+  // default angle, stacking 2-3 env-reflection layers over the spine
+  // print — the main washed-out cause. Env/specular also cut ~40%:
+  // shine stays, milky wash over spines goes.
   const sleeve=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.016,
+    color:0xffffff, transparent:true, opacity:0.010,
     roughness:0.012, metalness:0, clearcoat:1, clearcoatRoughness:0.012,
-    ior:1.5, envMapIntensity:1.5, specularIntensity:1.45, depthWrite:false,
-    side:THREE.DoubleSide});
+    ior:1.5, envMapIntensity:0.85, specularIntensity:1.1, depthWrite:false,
+    side:THREE.FrontSide});
   // Selected case only: true transmission plastic (one case, so the
   // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
   const txBase={transmission:0.92,thickness:0.004,ior:1.5,roughness:0.18,
@@ -362,9 +370,9 @@ function shellMats(s2){ _shellMats??={};
   // or attenuation over artwork. Reflections only.
   const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
     color:0xffffff,roughness:0.018,thickness:0.0005,clearcoat:1,
-    clearcoatRoughness:0.015,envMapIntensity:1.15,specularIntensity:1.45,
+    clearcoatRoughness:0.015,envMapIntensity:0.95,specularIntensity:1.25,
     attenuationColor:new THREE.Color(0xffffff),
-    attenuationDistance:1,side:THREE.DoubleSide});
+    attenuationDistance:1,side:THREE.FrontSide});
   const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
     color:s2?0xff8fa0:0xffffff,roughness:0.12,thickness:0.002,
     attenuationColor:new THREE.Color(s2?0xd8002a:0xffffff),
