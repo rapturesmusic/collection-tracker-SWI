@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear2';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-clear3';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -213,6 +213,26 @@ function sleeveGeo(){
   const geo=new THREE.ShapeGeometry(roundedRectShape(0.1005,0.1625,0.0025),24);
   _geoCache.set(k,geo); return geo;
 }
+// Continuous paper wrap fillet: quarter-arc strip from the front/back
+// print edge (x=-49.5mm, z=+-4.45mm) round the corner to the spine
+// plane (x=-52.4mm, z=+-1.55mm), radius 2.9mm. UVs take the spine
+// texture edge strip so print bends round with no gap/red strip, and
+// the spine never extends past the case edge (x>=-52.4mm > -52.5mm).
+function wrapFilletGeo(frontSide){
+  const k='wrapFillet'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
+  const seg=24, pos=[],uv=[],idx=[];
+  for(let i=0;i<=seg;i++){ const t=i/seg*Math.PI/2;
+    const x=-0.0495-0.0029*Math.sin(t);
+    const z=(frontSide?1:-1)*(0.00155+0.0029*Math.cos(t));
+    pos.push(x,-0.0805,z, x,0.0805,z);
+    const u=frontSide?1-i/seg*0.08:i/seg*0.08;
+    uv.push(u,0, u,1);
+    if(i<seg){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } }
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  _geoCache.set(k,geo); return geo; }
 let _plasticTex,_shellMats;
 function plasticTex(){ if(_plasticTex)return _plasticTex;
   _plasticTex=ctex(512,512,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
@@ -301,6 +321,9 @@ function buildCase(g,front,back,spineMat){
   spine.material.side=THREE.DoubleSide;
   const spineSleeve=add(planeGeo(0.0104,0.161,6,32),M.sleeve,-0.05245,0,0,-Math.PI/2);
   spineSleeve.renderOrder=6; grp.userData.plastic.push([spineSleeve,'sleeve']);
+  // Wrap fillets front+back: print meets spine with no gap.
+  for(const fs of [true,false]){
+    const fil=add(wrapFilletGeo(fs),spineMat); fil.material.side=THREE.DoubleSide; }
   // Outer shell: full moulded slab, 4mm plan corners, 2.4mm face-edge
   // radius (vs 1.1mm before — the sharp-slab defect).
   // No shell face over artwork: print is outermost; plastic only in
