@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-share1';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261228-pop1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -22,6 +22,9 @@ function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCach
 function planeGeo(w,h,sx=3,sy=3){ const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
+// Print only: bypass ACES (which desaturates) so cover colours pop like
+// the physical print; scene/plastic keep filmic tone mapping.
+const printMat=map=>new THREE.MeshBasicMaterial({map,toneMapped:false});
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
 function oakTex(){ return ctex(2048,512,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
@@ -98,7 +101,8 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
     const scale=Math.max(w/iw,(h-74)/ih),dw=iw*scale,dh=ih*scale;
     x.save();x.beginPath();x.rect(0,74,w,h-74);x.clip();
-    x.drawImage(img,(w-dw)/2,74+(h-74-dh)/2,dw,dh);x.restore();
+    x.filter='saturate(1.14) contrast(1.06) brightness(1.015)';
+    x.drawImage(img,(w-dw)/2,74+(h-74-dh)/2,dw,dh);x.filter='none';x.restore();
   } else {
     const hues=[8,28,200,150,265,330]; const hue=hues[Math.abs([...g.id].reduce((a,c)=>a+c.charCodeAt(0),0))%hues.length];
     const gr=x.createLinearGradient(0,74,0,h);gr.addColorStop(0,`hsl(${hue},45%,72%)`);gr.addColorStop(1,`hsl(${hue},55%,42%)`);
@@ -107,8 +111,8 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     wrap(x,kind==='back'?(g.series||g.title):g.title,30,230,w-60,64);
     x.font='26px "IBM Plex Mono",monospace';
     x.fillText(kind==='back'?'Back cover recreation':'Cover recreation',30,h-44); }
-  const sh=x.createLinearGradient(0,0,w,0);sh.addColorStop(0,'rgba(255,255,255,.20)');
-  sh.addColorStop(.08,'rgba(255,255,255,0)');sh.addColorStop(.94,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.14)');
+  const sh=x.createLinearGradient(0,0,w,0);sh.addColorStop(0,'rgba(255,255,255,.08)');
+  sh.addColorStop(.08,'rgba(255,255,255,0)');sh.addColorStop(.94,'rgba(0,0,0,0)');sh.addColorStop(1,'rgba(0,0,0,.06)');
   x.fillStyle=sh;x.fillRect(0,0,w,h); }); }
 
 // Real retail scan texture, full-bleed (scan already carries the banner).
@@ -118,7 +122,11 @@ function scanTex(img,w,h,region){
   return ctex(w,h,(x)=>{
     const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
     const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
-    x.drawImage(img,sx,0,sw,ih,0,0,w,h);
+    // Modest pop for print scans (they render toneMapped:false): +14%
+    // saturation, +6% contrast, +1.5% brightness — no channel clipping
+    // on typical scans. Canvas filter is a no-op where unsupported.
+    x.filter='saturate(1.14) contrast(1.06) brightness(1.015)';
+    x.drawImage(img,sx,0,sw,ih,0,0,w,h); x.filter='none';
   });
 }
 const WRAP={back:[0,0.476],spine:[0.476,0.524],front:[0.524,1]};
@@ -636,9 +644,9 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const front=new THREE.MeshBasicMaterial({map:faceTex(g,'front')});
-    const back=new THREE.MeshBasicMaterial({map:faceTex(g,'back')});
-    const spineMat=new THREE.MeshBasicMaterial({map:spineTex(g)});
+    const front=printMat(faceTex(g,'front'));
+    const back=printMat(faceTex(g,'back'));
+    const spineMat=printMat(spineTex(g));
     const mesh=buildCase(g,front,back,spineMat);
     const row=Math.floor(i/perRow), col=i%perRow;
     const inRow=Math.min(perRow,games.length-row*perRow);
