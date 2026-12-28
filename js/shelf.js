@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-pop4';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-fix8';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -22,21 +22,45 @@ function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCach
 function planeGeo(w,h,sx=3,sy=3){ const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
   const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
-// Print only: bypass ACES (which desaturates) so cover colours pop like
-// the physical print; scene/plastic keep filmic tone mapping.
-const printMat=map=>{ const m=new THREE.MeshBasicMaterial({map,toneMapped:false});
-  m.color.setRGB(1.05,1.05,1.05); return m; }; // >1 multiplier: print
-  // sits brighter than the ACES-toned scene around it, like real ink
+// Printed paper: lit MeshStandardMaterial, roughness ~0.5, so covers
+// and spines sit slightly darker in shadow and brighter toward the
+// window. No saturation filter; lights are balanced to keep art vivid.
+let _requestRender=()=>{};
+const printMat=map=>new THREE.MeshStandardMaterial({map,roughness:0.5,
+  metalness:0,envMapIntensity:0.35});
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
-function oakTex(){ return ctex(2048,512,(x,w,h)=>{ const g=x.createLinearGradient(0,0,0,h);
-  g.addColorStop(0,'#c49a68');g.addColorStop(.5,'#b0824f');g.addColorStop(1,'#9a6f40');x.fillStyle=g;x.fillRect(0,0,w,h);
-  const r=seeded('oak'); for(let i=0;i<220;i++){ const y=r()*h; x.strokeStyle=`rgba(${90+r()*70|0},${55+r()*40|0},25,${.08+r()*.22})`;
-    x.lineWidth=.6+r()*2.4; x.beginPath(); x.moveTo(0,y);
-    for(let px=0;px<=w;px+=64) x.lineTo(px,y+Math.sin(px*.01+i)*3+(r()-.5)*3); x.stroke(); }
-  for(let i=0;i<7;i++){ const kx=r()*w,ky=r()*h; for(let k=6;k>0;k--){ x.strokeStyle=`rgba(80,50,20,${.10+k*.03})`;
-    x.beginPath();x.ellipse(kx,ky,k*7,k*3.2,0,0,7);x.stroke(); } }
-  x.fillStyle='rgba(255,235,200,.10)'; x.fillRect(0,0,w,10); }); }
+// Real 2K oak photo texture (Poly Haven "Oak Veneer 01", CC0), bundled
+// as SVG-wrapped WebP: colour + roughness + OpenGL normal, grain rotated horizontal.
+// No drawn knots. Each shelf row clones the maps with its own offset.
+const _oakBase={};
+function oakMaps(){
+  if(_oakBase.diff) return _oakBase;
+  _oakBase.clones=[];
+  const load=(file,srgb)=>{ const t=new THREE.TextureLoader().load(
+      'assets/oak/'+file,()=>{ for(const c of _oakBase.clones) c.needsUpdate=true;
+        _requestRender(); });
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=MAXANISO;
+    t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace; return t; };
+  _oakBase.diff=load('oak_diff_2k.svg',true);
+  _oakBase.rough=load('oak_rough_2k.svg',false);
+  _oakBase.normal=load('oak_nor_gl_2k.svg',false);
+  return _oakBase;
+}
+function oakMaterial(row,frontFace,shelfW,dark){
+  const base=oakMaps(), maps={};
+  for(const k of ['diff','rough','normal']){
+    const t=base[k].clone(); base.clones.push(t);
+    if(base[k].image) t.needsUpdate=true;
+    t.repeat.set(Math.max(0.12,shelfW/1.83),frontFace?0.012:0.07);
+    t.offset.set((row*0.37)%1,(row*0.53+(frontFace?0.31:0))%1);
+    maps[k]=t;
+  }
+  return new THREE.MeshStandardMaterial({map:maps.diff,
+    roughnessMap:maps.rough,roughness:1,normalMap:maps.normal,
+    normalScale:new THREE.Vector2(0.55,0.55),
+    color:dark?0x9a8878:0xffffff,envMapIntensity:0.45});
+}
 // 2K painted plaster: periodic value-noise heightfield -> colour + normal
 // maps. Fine grain only, no blotches; wraps seamlessly (correct tiling).
 function wallMaps(dark){
@@ -103,7 +127,6 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=
     const iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;
     const scale=Math.max(w/iw,(h-74)/ih),dw=iw*scale,dh=ih*scale;
     x.save();x.beginPath();x.rect(0,74,w,h-74);x.clip();
-    x.filter='saturate(1.40) contrast(1.11)';
     x.drawImage(img,(w-dw)/2,74+(h-74-dh)/2,dw,dh);x.filter='none';x.restore();
   } else {
     const hues=[8,28,200,150,265,330]; const hue=hues[Math.abs([...g.id].reduce((a,c)=>a+c.charCodeAt(0),0))%hues.length];
@@ -124,12 +147,7 @@ function scanTex(img,w,h,region){
   return ctex(w,h,(x)=>{
     const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
     const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
-    // Strong pop for print scans (they render toneMapped:false): +28%
-    // saturation, +10% contrast, NO brightness lift (brightness was
-    // washing spines out at the default angle). Canvas filter is a
-    // no-op where unsupported.
-    x.filter='saturate(1.40) contrast(1.11)';
-    x.drawImage(img,sx,0,sw,ih,0,0,w,h); x.filter='none';
+    x.drawImage(img,sx,0,sw,ih,0,0,w,h); // no saturation filter: lit print
   });
 }
 const WRAP={back:[0,0.476],spine:[0.476,0.524],front:[0.524,1]};
@@ -139,18 +157,18 @@ async function applyScans(g,front,back,spineMats){
   const scan=await scanFor(g).catch(()=>null);
   if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
     if(url){ try{ const img=await loadImg(textureUrl(url,1400));
-      front.map=faceTex(g,'front',img); front.needsUpdate=true; }catch(e){} }
+      front.map=faceTex(g,'front',img); front.needsUpdate=true; _requestRender(); }catch(e){} }
     return; }
   const jobs=[];
   const setFace=(mat,url,region)=>{ if(!url)return;
     jobs.push(loadImg(textureUrl(url,900)).then(img=>{
-      mat.map=scanTex(img,936,1530,region); mat.needsUpdate=true; }).catch(()=>{})); };
+      mat.map=scanTex(img,936,1530,region); mat.needsUpdate=true; _requestRender(); }).catch(()=>{})); };
   setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
   setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
   const spineUrl=scan.spine||scan.wrap;
   if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?450:2100)).then(img=>{
     const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
-    spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); }).catch(()=>{}));
+    spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); _requestRender(); }).catch(()=>{}));
   await Promise.all(jobs);
 }
 
@@ -228,87 +246,88 @@ function frameGeo(){
 // is this geometry rotated 180deg about z.
 function capGeo(){
   const k='cap2'; if(_geoCache.has(k))return _geoCache.get(k);
-  const b=0.0004, w=CW-2*b, h=0.0045-2*b, rT=0.0021, rB=0.0004;
+  const b=0.0004, w=0.1044-2*b, h=0.0045-2*b, rT=0.0021, rB=0.0004; // 104.4 wide: spine plane -52.2 to opening +52.2, flush
   const x=-w/2, y=-h/2, sh=new THREE.Shape();
   sh.moveTo(x+rB,y); sh.lineTo(x+w-rB,y); sh.absarc(x+w-rB,y+rB,rB,-Math.PI/2,0);
   sh.lineTo(x+w,y+h-rT); sh.absarc(x+w-rT,y+h-rT,rT,0,Math.PI/2);
   sh.lineTo(x+rT,y+h); sh.absarc(x+rT,y+h-rT,rT,Math.PI/2,Math.PI);
   sh.lineTo(x,y+rB); sh.absarc(x+rB,y+rB,rB,Math.PI,Math.PI*1.5);
-  const depth=CD-2*b;
+  const depth=0.010-2*b; // 10mm deep: z +-5 flush with cover print planes
   const geo=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,
     bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:10,steps:1});
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
-// Curved paper fillet where front/back panel wraps into the spine:
-// quarter-cylinder, UVs sliced to the spine texture's edge strip so the
-// print bends round the corner instead of meeting at a hard junction.
-function filletGeo(frontSide){
-  const k='fillet'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
-  const r=0.0026;
-  const geo=new THREE.CylinderGeometry(r,r,0.161,20,1,true,
-    frontSide?Math.PI:Math.PI*1.5,Math.PI/2);
-  const uv=geo.attributes.uv;
-  for(let i=0;i<uv.count;i++) uv.setX(i,frontSide?0.92+uv.getX(i)*0.08:uv.getX(i)*0.08);
-  _geoCache.set(k,geo); return geo;
-}
-
-// Rounded-corner print panel (99 x 161mm) with 0-1 UVs.
-function printGeo(){
-  const k='print'; if(_geoCache.has(k))return _geoCache.get(k);
+// ---- Continuous printed wrap, real 10mm spine ----
+// Front print plane z=+5mm, x -49.5..49.5 (99mm). Corner arc r=2.7mm
+// centre (-49.5,+-2.3) bends to the spine plane x=-52.2mm. Spine flat
+// is z -2.3..2.3; with both corner arcs the printed spine spans the
+// full real 10mm (z -5..5). Caps are 104.4 x 10mm, so their ends sit
+// flush with the spine plane and both cover planes, no overhang.
+// UVs are continuous across the bend: the flat cover shows u .027..1
+// (front) and the first half of the arc shows the cover's real edge
+// strip u 0...027 (2.7mm of artwork, many pixel columns, never one
+// stretched column); the second half shows the spine texture's edge
+// strip (u .73..1 front side), and the spine flat shows u .27...73.
+const WRAP_R=0.0027, WRAP_CZ=0.0023, PRINT_Z=0.005, SPINE_X=-0.0522;
+function printGeo(back){
+  const k='print'+(back?'B':'F'); if(_geoCache.has(k))return _geoCache.get(k);
   const geo=new THREE.ShapeGeometry(roundedRectShape(0.099,0.161,0.002),24);
-  const pos=geo.attributes.position, uv=geo.attributes.uv;
-  for(let i=0;i<pos.count;i++) uv.setXY(i,pos.getX(i)/0.099+0.5,pos.getY(i)/0.161+0.5);
+  const pos=geo.attributes.position, uv=geo.attributes.uv, e=WRAP_R/0.099;
+  for(let i=0;i<pos.count;i++){ const u=pos.getX(i)/0.099+0.5;
+    uv.setXY(i,back?u*(1-e):e+u*(1-e),pos.getY(i)/0.161+0.5); }
   _geoCache.set(k,geo); return geo;
 }
-// Continuous clear sleeve: ONE surface wrapping front -> spine -> back,
-// offset ~0.5mm outside the print wrap and everywhere inside the case
-// silhouette (x>=-52.45mm, |z|<=4.95mm vs case 105x10.5mm). The sleeve
-// never stops before the spine and never protrudes past the case.
-function sleeveGeo(){
-  const k='sleeveWrap'; if(_geoCache.has(k))return _geoCache.get(k);
-  const path=[]; // [x,z] cross-section, opening-front -> spine -> opening-back
-  // Flat faces subdivided (48) so specular highlight interpolation stays
-  // high-resolution across the cover; end points duplicated by the arc
-  // start so corner normals never bend the flat face shading.
-  for(let i=0;i<=48;i++) path.push([0.051-(0.051+0.0517)*i/48,0.00495]);
-  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2; // front corner arc r=0.75mm
-    path.push([-0.0517-0.00075*Math.sin(t),0.0042+0.00075*Math.cos(t)]); }
-  path.push([-0.05245,-0.0042]); // spine face of the sleeve
-  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2; // back corner arc
-    path.push([-0.05245+0.00075*(1-Math.cos(t)),-0.0042-0.00075*Math.sin(t)]); }
-  for(let i=1;i<=48;i++) path.push([-0.0517+(0.051+0.0517)*i/48,-0.00495]);
-  const pos=[],uv=[],idx=[],y=0.0805; // ends flush where the caps begin
-  path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
-    if(i<path.length-1){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } }); // outward winding
-  const geo=new THREE.BufferGeometry();
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
-  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
-  geo.setIndex(idx); geo.computeVertexNormals();
+function spineGeo(){
+  const k='spineFlat'; if(_geoCache.has(k))return _geoCache.get(k);
+  const geo=new THREE.PlaneGeometry(2*WRAP_CZ,0.161,6,32);
+  const uv=geo.attributes.uv, e=WRAP_R/0.010;
+  for(let i=0;i<uv.count;i++) uv.setX(i,e+uv.getX(i)*(1-2*e));
   _geoCache.set(k,geo); return geo;
 }
-// Continuous paper wrap fillet: elliptical arc strip from the front/back
-// print edge (x=-49.5mm, z=+-4.45mm) round the corner to the spine
-// print plane (x=-52.35mm, z=+-3.9mm), inside the case silhouette
-// (x>=-52.5mm). Textured with the FRONT/BACK cover material at its
-// spine-side edge column (constant u), so cover colour runs all the
-// way round the corner until the spine print starts — no border strip
-// between cover and spine, and the spine never protrudes past the case.
-function wrapFilletGeo(frontSide){
-  const k='wrapFillet2'+(frontSide?'F':'B'); if(_geoCache.has(k))return _geoCache.get(k);
-  const seg=24, pos=[],uv=[],idx=[];
-  for(let i=0;i<=seg;i++){ const t=i/seg*Math.PI/2;
-    const x=-0.0495-0.00285*Math.sin(t);
-    const z=(frontSide?1:-1)*(0.0039+0.00055*Math.cos(t));
+function cornerGeo(frontSide,coverHalf){
+  const k=`corner${frontSide?'F':'B'}${coverHalf?'C':'S'}`;
+  if(_geoCache.has(k))return _geoCache.get(k);
+  const seg=16,pos=[],uv=[],idx=[],sgn=frontSide?1:-1;
+  const a0=coverHalf?0:Math.PI/4, a1=coverHalf?Math.PI/4:Math.PI/2;
+  for(let i=0;i<=seg;i++){ const t=a0+(a1-a0)*i/seg;
+    const x=-0.0495-WRAP_R*Math.sin(t), z=sgn*(WRAP_CZ+WRAP_R*Math.cos(t));
     pos.push(x,-0.0805,z, x,0.0805,z);
-    const u=frontSide?0.001:0.999; // cover edge column, stretched round corner
+    let u;
+    if(coverHalf){ const e=WRAP_R/0.099, f=i/seg;
+      u=frontSide?e*(1-f):1-e*f; }
+    else { const e=WRAP_R/0.010, f=i/seg;
+      u=frontSide?1-e*f:e*(1-f); }
     uv.push(u,0, u,1);
     if(i<seg){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   geo.setIndex(idx); geo.computeVertexNormals();
-  _geoCache.set(k,geo); return geo; }
+  _geoCache.set(k,geo); return geo;
+}
+// Continuous clear sleeve wrapping front -> spine -> back, 0.15mm
+// outside the print (front z=5.15, spine x=-52.35), inside the case
+// silhouette. Ends flush at y=+-80.5 where the caps begin.
+function sleeveGeo(){
+  const k='sleeveWrap2'; if(_geoCache.has(k))return _geoCache.get(k);
+  const path=[];
+  for(let i=0;i<=48;i++) path.push([0.051-(0.051+0.0495)*i/48,0.00515]);
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2;
+    path.push([-0.0495-0.00285*Math.sin(t),WRAP_CZ+0.00285*Math.cos(t)]); }
+  path.push([SPINE_X-0.00015,-WRAP_CZ]);
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2;
+    path.push([-0.0495-0.00285*Math.cos(t),-(WRAP_CZ+0.00285*Math.sin(t))]); }
+  for(let i=1;i<=48;i++) path.push([-0.0495+(0.051+0.0495)*i/48,-0.00515]);
+  const pos=[],uv=[],idx=[],y=0.0805;
+  path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
+    if(i<path.length-1){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } });
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  _geoCache.set(k,geo); return geo;
+}
 let _plasticTex,_shellMats;
 function plasticTex(){ if(_plasticTex)return _plasticTex;
   _plasticTex=ctex(512,512,(x,w,h)=>{ x.fillStyle='#808080';x.fillRect(0,0,w,h);
@@ -355,32 +374,30 @@ function shellMats(s2){ _shellMats??={};
   // default angle, stacking 2-3 env-reflection layers over the spine
   // print — the main washed-out cause. Env/specular also cut ~40%:
   // shine stays, milky wash over spines goes.
+  // One soft window reflection: moderate roughness spreads the env
+  // window into a single broad highlight that slides across the cover
+  // as the case turns, instead of a sharp glare streak.
   const sleeve=new THREE.MeshPhysicalMaterial({
-    color:0xffffff, transparent:true, opacity:0.010,
-    roughness:0.012, metalness:0, clearcoat:1, clearcoatRoughness:0.012,
-    ior:1.5, envMapIntensity:0.85, specularIntensity:1.1, depthWrite:false,
+    color:0xffffff, transparent:true, opacity:0.028,
+    roughness:0.055, metalness:0, clearcoat:1, clearcoatRoughness:0.07,
+    ior:1.5, envMapIntensity:1.7, specularIntensity:1.15, depthWrite:false,
     side:THREE.FrontSide});
-  // Selected case only: true transmission plastic (one case, so the
-  // extra transmission pass stays cheap). IOR 1.5, thickness ~ sleeve+wall.
-  const txBase={transmission:0.92,thickness:0.004,ior:1.5,roughness:0.18,
-    clearcoat:1,clearcoatRoughness:0.1,envMapIntensity:1.6,
-    specularIntensity:1.1,bumpMap:bump,bumpScale:0.01};
-  // Sleeve over print is CLEAR/colorless on both platforms: red lives
-  // only in frame/edge plastic outside the print area, never as a tint
-  // or attenuation over artwork. Reflections only.
-  const sleeveTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:0xffffff,roughness:0.018,thickness:0.0005,clearcoat:1,
-    clearcoatRoughness:0.015,envMapIntensity:0.95,specularIntensity:1.25,
-    attenuationColor:new THREE.Color(0xffffff),
-    attenuationDistance:1,side:THREE.FrontSide});
-  const frameTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:s2?0xff8fa0:0xffffff,roughness:0.12,thickness:0.002,
-    attenuationColor:new THREE.Color(s2?0xd8002a:0xffffff),
-    attenuationDistance:s2?0.006:1});
-  const edgeTx=new THREE.MeshPhysicalMaterial({...txBase,
-    color:s2?0xff5f78:0xffffff,roughness:0.12,thickness:0.003,
-    attenuationColor:new THREE.Color(s2?0xc00020:0xffffff),
-    attenuationDistance:s2?0.004:1});
+  // Selected (pulled) case: FROSTED plastic, no transmission at all.
+  // Ends are milky clear (S1) / solid translucent red (S2), near-opaque
+  // with high roughness, so no sharp shapes from behind show through.
+  const sleeveTx=new THREE.MeshPhysicalMaterial({
+    color:0xffffff, transparent:true, opacity:0.035,
+    roughness:0.045, metalness:0, clearcoat:1, clearcoatRoughness:0.06,
+    ior:1.5, envMapIntensity:2.1, specularIntensity:1.2, depthWrite:false,
+    side:THREE.FrontSide});
+  const frameTx=new THREE.MeshPhysicalMaterial({
+    color:s2?0xd8002a:0xf2f4f2, transparent:true, opacity:s2?0.88:0.72,
+    roughness:0.42, clearcoat:0.7, clearcoatRoughness:0.3,
+    envMapIntensity:1.1, bumpMap:bump, bumpScale:0.02, depthWrite:false});
+  const edgeTx=new THREE.MeshPhysicalMaterial({
+    color:s2?0xd8002a:0xeef1ef, transparent:true, opacity:s2?0.97:0.96,
+    roughness:s2?0.45:0.55, clearcoat:0.6, clearcoatRoughness:0.35,
+    envMapIntensity:1.0, bumpMap:bump, bumpScale:0.02, depthWrite:true});
   return _shellMats[s2]={shell,frame,seam,paper,edge,sleeve,sleeveTx,frameTx,edgeTx};
 }
 function buildCase(g,front,back,spineMat){
@@ -389,27 +406,27 @@ function buildCase(g,front,back,spineMat){
     m.position.set(x,y,z); m.rotation.set(rx,ry,rz); grp.add(m); return m; };
   // Paper insert core: 99 x 161mm panels (researched wrap size), inset
   // inside the shell; front/back print on its faces, paper edges else.
-  const core=add(slabGeo(0.0984,0.1604,CD-0.0022,0.002,0.001),M.paper);
+  const core=add(slabGeo(0.0984,0.1604,0.0096,0.002,0.001),M.paper);
   core.castShadow=core.receiveShadow=true;
   // No polygonOffset on print: planes sit physically proud of the core,
   // and a depth bias let spine-coloured ticks bleed through the ledge lip.
-  add(printGeo(),front,0,0,(CD-0.0022)/2+0.0003);
-  add(printGeo(),back,0,0,-(CD-0.0022)/2-0.0003,Math.PI);
+  add(printGeo(false),front,0,0,PRINT_Z);
+  add(printGeo(true),back,0,0,-PRINT_Z,Math.PI);
   // Printed art sits slightly inside the case, behind a separate clear
   // glossy sleeve layer (0.5mm in front of the print, inside the face).
   grp.userData.plastic=[];
   // One continuous clear sleeve wrapping front, spine and back.
   const sl=add(sleeveGeo(),M.sleeve);
   sl.renderOrder=6; grp.userData.plastic.push([sl,'sleeve']);
-  // Printed spine panel 7.8 x 161mm at x=-52.35mm, inside the case
-  // silhouette (x>=-52.5mm) and inside the sleeve spine face
-  // (x=-52.45mm); z=+-3.9mm fits between the front/back print planes
-  // (z=+-4.45mm), so it never protrudes past the case at any angle.
-  const spine=add(planeGeo(0.0078,0.161,6,32),spineMat,-0.05235,0,0,-Math.PI/2);
+  // Printed spine: flat z -2.3..2.3 at x=-52.2 plus both corner arcs
+  // = the real 10mm spine. Corner halves carry real cover/spine edge
+  // artwork across the bend (see cornerGeo UVs).
+  const spine=add(spineGeo(),spineMat,SPINE_X,0,0,-Math.PI/2);
   spine.material.side=THREE.DoubleSide;
-  // Wrap fillets front+back: print meets spine with no gap.
   for(const fs of [true,false]){
-    const fil=add(wrapFilletGeo(fs),fs?front:back); fil.material.side=THREE.DoubleSide; }
+    const c1=add(cornerGeo(fs,true),fs?front:back); c1.material.side=THREE.DoubleSide;
+    const c2=add(cornerGeo(fs,false),spineMat); c2.material.side=THREE.DoubleSide;
+  }
   // No shell face over artwork: print is outermost; plastic only in
   // margins/edges (opening strip, lips, tab, caps).
   // Opening-side border strips front+back, seated so the outer face
@@ -551,13 +568,18 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       </div>
     </div></div>`;
   const wrapEl=container.querySelector('#shelfWrap'), info=container.querySelector('#shelfInfo');
+  const fpsMode=new URLSearchParams(location.search).has('fps');
+  let fpsEl=null;
+  if(fpsMode){ fpsEl=document.createElement('div'); fpsEl.id='shelfFps';
+    fpsEl.style.cssText='position:absolute;left:8px;bottom:8px;z-index:9;background:rgba(20,18,14,.82);color:#f2ead8;font:12px "IBM Plex Mono",monospace;padding:5px 8px;border-radius:4px;pointer-events:none';
+    wrapEl.appendChild(fpsEl); }
   const renderer=new THREE.WebGLRenderer({antialias:true});
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
   MAXANISO=renderer.capabilities.getMaxAnisotropy();
   renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.VSMShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; // Neutral needs three>=162
-  renderer.toneMappingExposure=1.06;
+  renderer.toneMappingExposure=1.14;
   wrapEl.appendChild(renderer.domElement);
   let dark=document.documentElement.dataset.theme==='dark';
   const scene=new THREE.Scene(); scene.background=new THREE.Color(dark?0x2e2a24:0xaca396);
@@ -568,16 +590,16 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     return envCache[d]; };
   scene.environment=envFor(dark);
   const camera=new THREE.PerspectiveCamera(38,1,0.05,4);
-  const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x3a332a:0x9a8b74,dark?0.55:0.75);
+  const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x3a332a:0x9a8b74,dark?0.7:0.95);
   scene.add(hemi);
   // Large soft key from the upper left (matches env window).
-  const key=new THREE.DirectionalLight(0xffe9c4,dark?1.7:2.3); key.position.set(-0.85,1.0,0.95);
+  const key=new THREE.DirectionalLight(0xffe9c4,dark?2.1:2.7); key.position.set(-0.85,1.0,0.95);
   key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.normalBias=0.0025;
   key.shadow.radius=7; key.shadow.blurSamples=16; // VSM soft blur w/ distance
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3.5;key.shadow.bias=-0.00025;
   scene.add(key);
-  const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.35:0.5); fill.position.set(0.8,0.25,0.7); scene.add(fill);
+  const fill=new THREE.DirectionalLight(0xdfe8ff,dark?0.45:0.65); fill.position.set(0.8,0.25,0.7); scene.add(fill);
   const wallCache={}; wallCache[dark]=wallMaps(dark);
   const wallGeo=planeGeo(4.4,2.6,32,20);
   { // soft falloff of light across the wall (vertex colours, tiling intact)
@@ -598,21 +620,19 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const rowGap=0.215, topY=(rows-1)*rowGap/2;
   const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
   const contentH=(rows-1)*rowGap+CH+0.105;
-  const oakMap=oakTex();
-  const oak=new THREE.MeshStandardMaterial({map:oakMap,roughness:.62,color:dark?0x9a8878:0xffffff});
-  // Ledge/lip FRONT faces get their own oak mapping: squeezing the whole
-  // 2048x512 grain+knots into a 16-26mm face made vertical tick stripes.
-  const oakFrontMap=oakMap.clone(); oakFrontMap.needsUpdate=true;
-  oakFrontMap.wrapS=oakFrontMap.wrapT=THREE.RepeatWrapping;
-  oakFrontMap.repeat.set(1,0.16); oakFrontMap.offset.set(0,0.42);
-  const oakFront=new THREE.MeshStandardMaterial({map:oakFrontMap,roughness:.62,color:dark?0x9a8878:0xffffff});
-  const ledgeMats=[oakFront,oakFront,oak,oakFront,oakFront,oakFront];
+  const oakMatsAll=[]; // for theme tint
   const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
-  // Lifted blacks: brackets keep form + metal texture under env light.
   const steel=new THREE.MeshStandardMaterial({color:0x3d3a36,roughness:.38,metalness:.85,envMapIntensity:1.3});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
-    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),ledgeMats); // 1 segment: no segment seam line mid-board
-    ledge.position.set(secX,baseY-0.008,LEDGE_Z); ledge.receiveShadow=true; // no self-cast: VSM acne stripes on front scene.add(ledge);
+    // Real oak maps, different offset on each shelf row.
+    const oakTop=oakMaterial(r,false,shelfW,dark);
+    const oakFront=oakMaterial(r,true,shelfW,dark);
+    oakMatsAll.push(oakTop,oakFront);
+    const ledgeMats=[oakFront,oakFront,oakTop,oakFront,oakFront,oakFront];
+    const ledge=new THREE.Mesh(new THREE.BoxGeometry(secW,0.016,LEDGE_D),ledgeMats);
+    ledge.position.set(secX,baseY-0.008,LEDGE_Z);
+    ledge.receiveShadow=true; // no self-cast: VSM acne stripes on front
+    scene.add(ledge);
     const lip=new THREE.Mesh(new THREE.BoxGeometry(secW,0.026,0.007),ledgeMats);
     lip.position.set(secX,baseY+0.005,LIP_Z); lip.receiveShadow=true; scene.add(lip);
     const endL=new THREE.Mesh(boxGeo(0.007,0.026,LEDGE_D),oakDark);
@@ -624,9 +644,9 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const nB=Math.max(2,Math.round(secW/0.22)+1);
     for(let b=0;b<nB;b++){ const bx=secX-secW/2+0.045+b*(secW-0.09)/(nB-1);
       const plate=new THREE.Mesh(boxGeo(0.026,0.026,0.004),steel);
-      plate.position.set(bx,baseY-0.030,-0.082); plate.castShadow=plate.receiveShadow=true; scene.add(plate);
+      plate.position.set(bx,baseY-0.029,-0.082); // top at baseY-0.016 = board underside plate.castShadow=plate.receiveShadow=true; scene.add(plate);
       const foot=new THREE.Mesh(boxGeo(0.026,0.004,0.10),steel);
-      foot.position.set(bx,baseY-0.018,-0.032); foot.castShadow=true; scene.add(foot);
+      foot.position.set(bx,baseY-0.018,-0.032); // top touches board underside foot.castShadow=true; scene.add(foot);
       const strut=new THREE.Mesh(boxGeo(0.018,0.004,0.085),steel);
       strut.position.set(bx,baseY-0.030,-0.042); strut.rotation.x=0.28; strut.castShadow=true; scene.add(strut); }
     // Fake AO: inter-case vertical occlusion stripes + bottom gradient on
@@ -683,12 +703,18 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   scene.add(dim);
   let pulled=null,rotY=0,rotX=0,vel=0,dragging=false,lastX=0,lastY=0,lastT=0,moved=0;
   let camZ=1,panX=0,panY=0; const pointers=new Map(); let pinchD=0;
+  // Render only when something moves: dirty flag + animation state.
+  // Idle shelf renders 0 fps (no rAF loop running at all).
+  let raf=null, dirty=true, renderCount=0;
+  function requestRender(){ dirty=true;
+    if(!raf) raf=requestAnimationFrame(animate); }
+  _requestRender=requestRender;
   function fitZ(){ const a=wrapEl.clientWidth/Math.max(1,wrapEl.clientHeight);
     const tan=Math.tan(THREE.MathUtils.degToRad(19));
     return Math.max((shelfW/2+0.012)/(tan*a),(contentH/2+0.012)/tan,0.4); }
   let baseZ=1; camZ=1;
   const ray=new THREE.Raycaster(), ptr=new THREE.Vector2();
-  function resize(){ const availW=container.clientWidth||wrapEl.clientWidth; if(!availW)return;
+  function resize(){ requestRender(); const availW=container.clientWidth||wrapEl.clientWidth; if(!availW)return;
     if(!document.fullscreenElement&&!wrapEl.classList.contains('immersive')){
       const ratio=shelfW/contentH, maxH=Math.min(innerHeight*0.78,720);
       const h=Math.max(320,Math.min(maxH,availW/ratio)), w=Math.min(availW,h*ratio);
@@ -703,12 +729,12 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const M=shellMats(isS2(mesh.userData.game));
     for(const [m,kind] of mesh.children[0].userData.plastic||[])
       m.material=selected?M[kind+'Tx']:M[kind]; }
-  function pull(mesh){ if(pulled&&pulled!==mesh) putBack(true); pulled=mesh; rotY=0;rotX=0;vel=0;
-    setPlastic(mesh,true); // transmission plastic on selected case only
+  function pull(mesh){ if(pulled&&pulled!==mesh) putBack(true); pulled=mesh; requestRender(); rotY=0;rotX=0;vel=0;
+    setPlastic(mesh,true); // frosted plastic on selected case only
     const g=mesh.userData.game;
     info.innerHTML=`<b>${g.title}</b><br>${g.series||''} · ${isS2(g)?'Switch 2':'Switch'}<br><span class="mut">Drag or flick to spin · tap case to put back</span>`;
     onInfo?.(g); }
-  function putBack(snap){ if(!pulled)return; const m=pulled; pulled=null; setPlastic(m,false);
+  function putBack(snap){ if(!pulled)return; const m=pulled; pulled=null; requestRender(); setPlastic(m,false);
     if(snap){ m.position.copy(m.userData.home); m.rotation.set(0,0,m.userData.lean); m.children[0].position.y=CH/2; }
     else { m.rotation.y=Math.atan2(Math.sin(m.rotation.y),Math.cos(m.rotation.y)); m.userData.returning=true; }
     dim.material.opacity=0; info.textContent='Tap a case to pull it out. Drag or flick to spin.'; }
@@ -717,7 +743,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     dragging=true;moved=0;lastX=e.clientX;lastY=e.clientY;lastT=performance.now();vel=0;
     if(pointers.size===2){ const p=[...pointers.values()]; pinchD=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y); }
     el.setPointerCapture(e.pointerId); });
-  el.addEventListener('pointermove',e=>{ if(!pointers.has(e.pointerId))return;
+  el.addEventListener('pointermove',e=>{ if(!pointers.has(e.pointerId))return; requestRender();
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     if(pointers.size===2){ const p=[...pointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
       if(pinchD) camZ=THREE.MathUtils.clamp(camZ*pinchD/d,0.34,baseZ*1.7); pinchD=d; moved+=4; return; }
@@ -741,46 +767,69 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     if(Math.abs(vel)<0.35) vel=0; }
   el.addEventListener('pointerup',endPointer); el.addEventListener('pointercancel',endPointer);
   el.addEventListener('wheel',e=>{ e.preventDefault();
-    camZ=THREE.MathUtils.clamp(camZ+e.deltaY*0.0011,0.34,baseZ*1.7); },{passive:false});
+    camZ=THREE.MathUtils.clamp(camZ+e.deltaY*0.0011,0.34,baseZ*1.7); requestRender(); },{passive:false});
   const step=d=>{ if(!cases.length)return; const i=pulled?pulled.userData.index:-1;
     pull(cases[(i+d+cases.length)%cases.length]); };
   container.querySelector('#shPrev').onclick=()=>step(-1);
   container.querySelector('#shNext').onclick=()=>step(1);
-  container.querySelector('#shZoomIn').onclick=()=>camZ=Math.max(0.34,camZ-0.14);
-  container.querySelector('#shZoomOut').onclick=()=>camZ=Math.min(baseZ*1.7,camZ+0.14);
-  container.querySelector('#shReset').onclick=()=>{camZ=baseZ;panX=panY=0;putBack();};
+  container.querySelector('#shZoomIn').onclick=()=>{camZ=Math.max(0.34,camZ-0.14);requestRender();};
+  container.querySelector('#shZoomOut').onclick=()=>{camZ=Math.min(baseZ*1.7,camZ+0.14);requestRender();};
+  container.querySelector('#shReset').onclick=()=>{camZ=baseZ;panX=panY=0;putBack();requestRender();};
   container.querySelector('#shFull').onclick=()=>{ if(document.fullscreenElement)document.exitFullscreen();
     else (wrapEl.requestFullscreen?.()||Promise.reject()).catch(()=>wrapEl.classList.toggle('immersive'));
     setTimeout(resize,300); };
   let prev=performance.now(),frames=0;
   let camOX=angle===2?0:0.16, camOY=angle===2?0:0.10, lookF=angle===2?1:0.85;
-  let raf; (function animate(now){ raf=requestAnimationFrame(animate); const dt=Math.min(0.05,(now-prev)/1000); prev=now;
+  // FPS readout (?fps=1): rendered fps, idle vs case-pulled.
+  let fpsLastCount=0, fpsLastT=performance.now();
+  const fpsTimer=fpsMode?setInterval(()=>{
+    const now=performance.now(), dt=(now-fpsLastT)/1000;
+    const fps=dt>0?Math.round((renderCount-fpsLastCount)/dt):0;
+    fpsLastCount=renderCount; fpsLastT=now;
+    wrapEl.dataset.renderFps=String(fps);
+    if(fpsEl) fpsEl.textContent=raf||fps>0
+      ? `${fps} fps rendered · ${wrapEl.dataset.frameMs||'?'}ms/frame · ${pulled?'case pulled':'moving'}`
+      : `0 fps rendered · idle (on-demand)${pulled?' · case pulled':''}`;
+  },500):null;
+  function animate(now){ raf=null;
+    const dt=Math.min(0.05,Math.max(0.001,(now-prev)/1000)); prev=now;
     camOX+=((angle===2?0:0.16)-camOX)*0.07; camOY+=((angle===2?0:0.10)-camOY)*0.07;
     lookF+=((angle===2?1:0.85)-lookF)*0.07;
     const tx=pulled?0:panX+camZ*camOX, ty=pulled?0.01:panY+camZ*camOY;
-    camera.position.lerp(new THREE.Vector3(tx,ty,camZ),0.08);
+    const camTarget=new THREE.Vector3(tx,ty,camZ);
+    camera.position.lerp(camTarget,0.08);
+    if(camera.position.distanceTo(camTarget)<0.0008) camera.position.copy(camTarget);
     camera.lookAt(pulled?0:panX*lookF,pulled?0.01:panY*lookF,0);
+    let moving=dragging||!!vel;
+    if(Math.abs((angle===2?0:0.16)-camOX)>0.0005||Math.abs((angle===2?0:0.10)-camOY)>0.0005) moving=true;
+    if(camera.position.distanceTo(camTarget)>0.0008) moving=true;
     for(const m of cases){ if(m===pulled) continue;
-      if(m.userData.returning){ m.position.lerp(m.userData.home,0.18);
+      if(m.userData.returning){ moving=true; m.position.lerp(m.userData.home,0.18);
         m.children[0].position.y+=(CH/2-m.children[0].position.y)*0.18;
         m.rotation.y+=(0-m.rotation.y)*0.18; m.rotation.x*=0.82;
         m.rotation.z+=(m.userData.lean-m.rotation.z)*0.18;
         if(m.position.distanceTo(m.userData.home)<0.0015){ m.position.copy(m.userData.home);
           m.rotation.set(0,0,m.userData.lean); m.userData.returning=false; } } }
     if(pulled){ if(!dragging&&vel){ rotY+=vel*dt; vel*=Math.exp(-1.15*dt); if(Math.abs(vel)<0.02)vel=0; }
-      // Child mesh recentres on the pivot (y CH/2 -> 0) so pull-out spin/tilt
-      // is about the case centre; group rotY offset cancels the child's
-      // spine-out quarter turn, so rotY=0 shows the front cover.
       pulled.children[0].position.y+=(0-pulled.children[0].position.y)*0.16;
-      pulled.position.lerp(new THREE.Vector3(0,0.01,Math.max(0.30,camZ*0.42)),0.16);
+      const pTarget=new THREE.Vector3(0,0.01,Math.max(0.30,camZ*0.42));
+      pulled.position.lerp(pTarget,0.16);
+      if(pulled.position.distanceTo(pTarget)<0.0008) pulled.position.copy(pTarget);
+      else moving=true;
+      if(Math.abs(pulled.children[0].position.y)>0.0008) moving=true;
       pulled.rotation.set(rotX,rotY-Math.PI/2,0);
       const extent=Math.abs(Math.sin(rotY))*CW/2+Math.abs(Math.cos(rotY))*CD/2;
       dim.position.z=pulled.position.z-extent-0.025;
-      dim.material.opacity+=(0.44-dim.material.opacity)*0.15; }
-    else if(dim.material.opacity>0.001) dim.material.opacity*=0.85;
-    renderer.render(scene,camera);
+      dim.material.opacity+=(0.44-dim.material.opacity)*0.15;
+      if(Math.abs(0.44-dim.material.opacity)>0.005) moving=true; }
+    else if(dim.material.opacity>0.001){ dim.material.opacity*=0.85; moving=true; }
+    const _t0=performance.now(); renderer.render(scene,camera);
+    wrapEl.dataset.frameMs=String(Math.round(performance.now()-_t0));
+    renderCount++;
     if(++frames===3) wrapEl.dataset.ready='1';
-  })(prev);
+    if(moving||dirty){ dirty=false; raf=requestAnimationFrame(animate); }
+  }
+  requestRender();
   if(!games.length) info.textContent='No unlocked games yet — scan a case to start your shelf.';
   // ---- Share My Shelf: render the live scene at social dimensions ----
   // Synchronous render + drawImage in the same task, so no
@@ -827,7 +876,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     } finally {
       renderer.setPixelRatio(prevPR);
       camera.position.copy(prevPos); camera.quaternion.copy(prevQuat);
-      resize(); // restores canvas size + camera aspect for the live view
+      resize(); requestRender(); // restores canvas + camera for live view
     }
   }
   { // Share sheet wiring
@@ -878,7 +927,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   // In-place theme switch: swap wall/env textures (cached per theme),
   // background, fog, lights and oak tint only. Scene, cases, pulled case,
   // spin, zoom, pan and angle are untouched, so nothing resets.
-  function setTheme(nextDark){ nextDark=!!nextDark; if(nextDark===dark) return; dark=nextDark;
+  function setTheme(nextDark){ nextDark=!!nextDark; if(nextDark===dark) return; dark=nextDark; requestRender();
     scene.background.set(dark?0x2e2a24:0xaca396);
     scene.fog.color.set(dark?0x2e2a24:0xaca396);
     scene.environment=envFor(dark);
@@ -886,8 +935,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     wall.material.map=wallCache[dark].map;
     wall.material.normalMap=wallCache[dark].normalMap;
     wall.material.needsUpdate=true;
-    hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.55:0.75;
-    key.intensity=dark?1.7:2.3; fill.intensity=dark?0.35:0.5;
-    oak.color.set(dark?0x9a8878:0xffffff); oakFront.color.set(dark?0x9a8878:0xffffff); }
-  return {setAngle(a){ angle=a; },setTheme,dispose(){ cancelAnimationFrame(raf); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
+    hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.7:0.95;
+    key.intensity=dark?2.1:2.7; fill.intensity=dark?0.45:0.65;
+    for(const m of oakMatsAll) m.color.set(dark?0x9a8878:0xffffff); }
+  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){ cancelAnimationFrame(raf); clearInterval(fpsTimer); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
