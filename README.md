@@ -28,3 +28,6 @@ notes. Regenerate and commit to refresh.
 - Invite codes stored as SHA-256 hashes, shown once.
 - Members can only insert owned rows with `via='scan'` (RLS-enforced);
   admin one-tap uses `via='admin'`.
+
+## Security fix 2 (28 Dec 2026)
+Run `supabase/security-fix-2.sql` in SQL Editor, turn OFF public sign-ups (Authentication → Settings), redeploy `login-username`. Member-taught barcodes start pending; scan unlocks need admin-approved mappings; no-profile/disabled users can read/write nothing.
