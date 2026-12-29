@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-mobile2';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-mobile3';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -19,17 +19,44 @@ function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt
 let MAXANISO=16;
 // Mobile memory guard: 46 cases x full-size face/spine canvases + 2K oak
 // clones + 2K wall/env maps blew past iOS Safari's GPU budget and crashed
-// the tab on shelf open. Phones get right-sized textures (pulled case
-// still reads fine at arm's length); desktop is untouched (120fps).
+// the tab on shelf open. Phones keep ALL case art loaded (front, back and
+// spine for every case, never unloaded on pull) but right-sized by a
+// memory budget with no mipmaps, scans decoded one case at a time.
+// (RGB565/RGB5_A1 were evaluated: three r160 cannot upload 565, and
+// packing 5551 needs a full canvas readback per texture.) Desktop is
+// untouched (120fps).
 const MOBILE=(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches)
   ||(typeof innerWidth!=='undefined'&&innerWidth<768);
-const TS=MOBILE?0.5:1; // canvas texture scale
+const TS=MOBILE?0.5:1; // canvas texture scale (desktop face canvas)
+// Mobile art plan, set in buildShelf once the case count is known.
+// Budget: <=76MiB GPU for all case art, RGBA, no mipmaps (mipmaps alone
+// added a third again). 46 cases -> 320x520 faces + 128x768 spines =
+// 75.6MiB; smaller shelves get 384/512px faces.
+let ART={faceW:320,faceH:520,spineW:128,spineH:768,bytes:0};
+function setArtPlan(count){
+  const budget=76*1048576, spineBytes=128*768*4;
+  let faceW=192;
+  for(const w of [512,448,384,320,288,256,224,192]){
+    const h=Math.round(w*1.625);
+    if(count*(2*w*h*4+spineBytes)<=budget){ faceW=w; break; } }
+  const faceH=Math.round(faceW*1.625);
+  ART={faceW,faceH,spineW:128,spineH:768,
+    bytes:count*(2*faceW*faceH*4+spineBytes)};
+  return ART; }
 // Shared geometry cache: tripled segment counts must not mean per-case geometry.
 const _geoCache=new Map();
 function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; const sg=MOBILE?1:3; if(!_geoCache.has(k))_geoCache.set(k,new THREE.BoxGeometry(w,h,d,sg,sg,sg)); return _geoCache.get(k); }
 function planeGeo(w,h,sx=3,sy=3){ if(MOBILE){sx=Math.min(sx,2);sy=Math.min(sy,2);} const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
-  const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;
+  if(MOBILE){ t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; t.anisotropy=1; }
+  return t; }
+// Case-art texture: sRGB RGBA; on phones ctex already drops mipmaps
+// and anisotropy, and ART sizes keep the whole set inside budget.
+const artTex=(w,h,draw)=>ctex(w,h,draw);
+function disposeTex(t){ if(!t) return; t.dispose();
+  const img=t.image; // free the canvas backing store, not just the GPU copy
+  if(img&&img.tagName==='CANVAS'){ img.width=0; img.height=0; } }
 // Printed paper: lit MeshStandardMaterial, roughness ~0.5, so covers
 // and spines sit slightly darker in shadow and brighter toward the
 // window. No saturation filter; lights are balanced to keep art vivid.
@@ -121,7 +148,7 @@ function wallMaps(dark){
   return {map:mk(tile(cc),true),normalMap:mk(tile(nc),false)};
 }
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
-function spineTex(g){ const s2=isS2(g); return ctex(MOBILE?96:192,MOBILE?768:2048,(x,w0,h0)=>{ x.scale(w0/96,h0/1024); const w=96,h=1024;
+function spineTex(g){ const s2=isS2(g); return artTex(MOBILE?ART.spineW:192,MOBILE?ART.spineH:2048,(x,w0,h0)=>{ x.scale(w0/96,h0/1024); const w=96,h=1024;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
   x.fillStyle=s2?'#fff':'#e60012'; x.beginPath(); if(x.roundRect)x.roundRect(18,16,w-36,64,10); else x.rect(18,16,w-36,64); x.fill();
@@ -134,7 +161,9 @@ function spineTex(g){ const s2=isS2(g); return ctex(MOBILE?96:192,MOBILE?768:204
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024*TS,1664*TS,(x,w0,h0)=>{ x.scale(2*TS,2*TS); const w=512,h=832;
+function faceTex(g,kind,img){ const s2=isS2(g);
+  const cw=MOBILE?ART.faceW:1024*TS, ch=MOBILE?ART.faceH:1664*TS;
+  return artTex(cw,ch,(x,w0,h0)=>{ x.scale(w0/512,h0/832); const w=512,h=832;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -160,7 +189,7 @@ function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024*TS,1664*TS,(x,w
 // region = [x0,x1] fractions for cropping a panel out of a full wrap
 // (back|spine|front = 104|10.5|104mm).
 function scanTex(img,w,h,region){
-  return ctex(w,h,(x)=>{
+  return artTex(w,h,(x)=>{
     const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
     const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
     x.drawImage(img,sx,0,sw,ih,0,0,w,h); // no saturation filter: lit print
@@ -181,49 +210,68 @@ async function loadSpine(g,spineMats,scan){
   scan??=await scanFor(g).catch(()=>null);
   const spineUrl=scan&&(scan.spine||scan.wrap);
   if(!spineUrl) return;
-  const img=await loadImg(textureUrl(spineUrl,scan.spine?(MOBILE?192:450):(MOBILE?768:2100)));
-  const t=scanTex(img,MOBILE?96:192,MOBILE?768:1536,scan.spine?null:WRAP.spine);
-  spineMats.forEach(m=>{ const old=m.map; m.map=t; if(old&&old!==t)old.dispose();
+  const img=await loadImg(textureUrl(spineUrl,scan.spine?450:2100));
+  const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
+  spineMats.forEach(m=>{ const old=m.map; m.map=t; if(old&&old!==t)disposeTex(old);
     m.color.set(0xffffff); m.needsUpdate=true; }); _requestRender();
 }
-async function loadFaces(g,front,back){
-  if(MOBILE&&!front.map){ // recreation instantly, scan replaces it when it lands
-    front.map=faceTex(g,'front'); back.map=faceTex(g,'back');
-    front.color.set(0xffffff); back.color.set(0xffffff);
-    front.needsUpdate=back.needsUpdate=true; _requestRender(); }
+async function loadFaces(g,front,back){ // desktop path
   const scan=await scanFor(g).catch(()=>null);
   if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
-    if(url){ const img=await loadImg(textureUrl(url,MOBILE?512:1400));
-      const old=front.map; front.map=faceTex(g,'front',img); old?.dispose();
+    if(url){ const img=await loadImg(textureUrl(url,1400));
+      const old=front.map; front.map=faceTex(g,'front',img); disposeTex(old);
       front.color.set(0xffffff); front.needsUpdate=true; _requestRender(); }
     return; }
   const jobs=[];
   const setFace=(mat,url,region)=>{ if(!url)return;
-    jobs.push(loadImg(textureUrl(url,MOBILE?512:900)).then(img=>{
-      const old=mat.map; mat.map=scanTex(img,MOBILE?512:936,MOBILE?820:1530,region);
-      old?.dispose(); mat.color.set(0xffffff); mat.needsUpdate=true;
+    jobs.push(loadImg(textureUrl(url,900)).then(img=>{
+      const old=mat.map; mat.map=scanTex(img,936,1530,region);
+      disposeTex(old); mat.color.set(0xffffff); mat.needsUpdate=true;
       _requestRender(); }).catch(()=>{})); };
   setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
   setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
   await Promise.all(jobs);
 }
-// Returns {loadFaces, unloadFaces}. Desktop: everything loads now, as
-// before. Phones: SPINE ONLY up front (46 small spine textures); front
-// and back load lazily for the one pulled case and are disposed when
-// another case is pulled, so at most one case's faces exist in memory.
+// Phones: ALL case art stays loaded. Recreations are drawn up front for
+// every front/back/spine; scans then replace them one case at a time
+// (staged queue, sequential decodes, each source image decoded once and
+// sliced for front/spine/back when it is a full wrap). Nothing is ever
+// unloaded when a case is pulled or put back.
+async function loadCaseArt(g,front,back,spineMats){
+  const scan=await scanFor(g).catch(()=>null);
+  const setTex=(mats,tex)=>{ for(const m of mats){ const old=m.map; m.map=tex;
+      if(old&&old!==tex)disposeTex(old);
+      m.color.set(0xffffff); m.needsUpdate=true; } _requestRender(); };
+  if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
+    if(url){ const img=await loadImg(textureUrl(url,512)).catch(()=>null);
+      if(img) setTex([front],faceTex(g,'front',img)); }
+    return; }
+  // [materials, url, region, outW, outH, fetchW]
+  const parts=[
+    [[front],scan.cover||scan.wrap,scan.cover?null:WRAP.front,ART.faceW,ART.faceH,scan.cover?512:1024],
+    [[back],scan.back||scan.wrap,scan.back?null:WRAP.back,ART.faceW,ART.faceH,scan.back?512:1024],
+    [spineMats,scan.spine||scan.wrap,scan.spine?null:WRAP.spine,ART.spineW,ART.spineH,scan.spine?256:1024],
+  ].filter(p=>p[1]);
+  const byUrl=new Map(); // wrap: one decode serves all three panels
+  for(const p of parts){ if(!byUrl.has(p[1])) byUrl.set(p[1],[]);
+    byUrl.get(p[1]).push(p); }
+  for(const [url,group] of byUrl){
+    const fetchW=Math.max(...group.map(p=>p[5]));
+    const img=await loadImg(textureUrl(url,fetchW)).catch(()=>null);
+    if(!img) continue;
+    for(const [mats,,region,w,h] of group) setTex(mats,scanTex(img,w,h,region));
+    // img reference dropped here; next decode starts only after this one
+  }
+}
+// Returns {loadFaces, unloadFaces} for the pull/put-back hooks. Desktop
+// loads everything immediately, as before. Phones queue every case's
+// full art through the staged loader and never unload it.
 function applyScans(g,front,back,spineMats){
-  let facesLoaded=false, facesLoading=null;
-  const load=()=>{ if(facesLoaded) return Promise.resolve();
-    facesLoading??=loadFaces(g,front,back).then(()=>{ facesLoaded=true; })
-      .catch(()=>{}).finally(()=>{ facesLoading=null; });
-    return facesLoading; };
-  const unload=()=>{ if(!MOBILE) return; facesLoaded=false;
-    for(const m of [front,back]){ m.map?.dispose(); m.map=null;
-      m.color.set(0xf3efe4); m.needsUpdate=true; } _requestRender(); };
-  if(MOBILE) queueScan(()=>loadSpine(g,spineMats));
-  else { loadFaces(g,front,back).catch(()=>{});
-    loadSpine(g,spineMats).catch(()=>{}); facesLoaded=true; }
-  return {loadFaces:load,unloadFaces:unload};
+  if(MOBILE){ queueScan(()=>loadCaseArt(g,front,back,spineMats));
+    return {loadFaces:()=>Promise.resolve(),unloadFaces:()=>{}}; }
+  loadFaces(g,front,back).catch(()=>{});
+  loadSpine(g,spineMats).catch(()=>{});
+  return {loadFaces:()=>Promise.resolve(),unloadFaces:()=>{}};
 }
 
 // ---- Real Switch case model (researched spec) ----
@@ -689,8 +737,10 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     return {setAngle(){},setTheme(){},dispose(){ wrapEl.remove(); }};
   }
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?1.25:2.5));
-  MAXANISO=Math.min(renderer.capabilities.getMaxAnisotropy(),coarse?2:16);
+  MAXANISO=Math.min(renderer.capabilities.getMaxAnisotropy(),coarse?1:16);
   renderer.shadowMap.enabled=!coarse; renderer.shadowMap.type=THREE.VSMShadowMap; // no shadow pass on phones
+  if(coarse){ setArtPlan(games.length);
+    wrapEl.dataset.mobileArt=`${ART.faceW}x${ART.faceH} faces, ${ART.spineW}x${ART.spineH} spines, RGBA, no mipmaps, ${(ART.bytes/1048576).toFixed(1)}MiB GPU for ${games.length} cases, all art resident`; }
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; // Neutral needs three>=162
   renderer.toneMappingExposure=1.14;
   wrapEl.appendChild(renderer.domElement);
@@ -798,8 +848,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const front=printMat(coarse?null:faceTex(g,'front')); // phones: faces lazy on pull
-    const back=printMat(coarse?null:faceTex(g,'back'));
+    const front=printMat(faceTex(g,'front')); // all art resident, phones too
+    const back=printMat(faceTex(g,'back'));
     const spineMat=printMat(spineTex(g));
     const mesh=buildCase(g,front,back,spineMat);
     const row=Math.floor(i/perRow), col=i%perRow;
@@ -935,7 +985,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       m.material=selected?M[kind+'Tx']:M[kind]; }
   function pull(mesh){ if(pulled&&pulled!==mesh){ pulled.userData.unloadFaces?.(); putBack(true); }
     pulled=mesh; requestRender(); rotY=0;rotX=0;vel=0;
-    mesh.userData.loadFaces?.(); // phones: front/back load only now
+    mesh.userData.loadFaces?.(); // art already resident; hook kept for parity
     mesh.children[0].add(highlight);
     setPlastic(mesh,true); // frosted plastic on selected case only
     const g=mesh.userData.game;
@@ -1180,7 +1230,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){
     cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose();
     removeEventListener('resize',resize);
-    scene.traverse(o=>{ o.material?.map?.dispose?.(); o.material?.dispose?.();
+    scene.traverse(o=>{ if(coarse) disposeTex(o.material?.map);
+      else o.material?.map?.dispose?.(); o.material?.dispose?.();
       if(coarse) o.geometry?.dispose?.(); });
     if(coarse){ _geoCache.clear(); _shellMats=undefined;
       _plasticTex?.dispose?.(); _plasticTex=undefined; _scanStarted=false;
