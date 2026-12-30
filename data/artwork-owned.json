@@ -239,5 +239,30 @@
  },
  "resident-evil-4:switch1": {
   "cart": "https://cdn.switch-images-julio.com/file/switch-images-julio/AQ78B/cart-label.png"
+ },
+ "lego-marvel-super-heroes-2:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/AEANA.jpg",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/AEANA.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/AEANA.png"
+ },
+ "lego-city-undercover:switch1": {
+  "cover": "https://media.cibby.app/user-submissions/69BD908C-5304-438D-BAFA-17DABF18FDAD/front.jpg",
+  "spine": "https://media.cibby.app/user-submissions/69BD908C-5304-438D-BAFA-17DABF18FDAD/spine.jpg",
+  "back": "https://media.cibby.app/user-submissions/69BD908C-5304-438D-BAFA-17DABF18FDAD/back.jpg",
+  "wrap": "https://media.cibby.app/games/07857d6b-9b70-404d-844b-9f8e6a66818d/media/b29c2518-d332-4577-a52d-c4a9c6daf87b-mtiejw2m.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/EN/ABM2B.png"
+ },
+ "lego-jurassic-world:switch1": {
+  "cover": "https://media.cibby.app/games/53b57915-52e0-4b1e-a907-70ec019d1f39/media/307dd2d6-3b47-4416-8355-110e85a54547-mticjgt2.jpg",
+  "spine": "https://media.cibby.app/games/53b57915-52e0-4b1e-a907-70ec019d1f39/media/36176a84-d5b7-41c3-ba37-a6ff79026196.jpg",
+  "back": "https://media.cibby.app/games/53b57915-52e0-4b1e-a907-70ec019d1f39/media/1bfb89ac-2909-4871-8734-1291daec322d.jpg",
+  "wrap": "https://media.cibby.app/games/53b57915-52e0-4b1e-a907-70ec019d1f39/media/60a2bed9-c73c-4268-bff3-6149d2138475-mtid38ht.jpg",
+  "cart": "https://media.cibby.app/games/53b57915-52e0-4b1e-a907-70ec019d1f39/media/02aed86b-4b08-46ff-a884-4d4ef782b3d0.jpg"
+ },
+ "monster-hunter-stories-2-wings-of-ruin:switch1": {
+  "cover": "https://art.gametdb.com/switch/coverHQ/US/AS44B.jpg",
+  "back": "https://art.gametdb.com/switch/backHQ/US/AS44B.jpg",
+  "wrap": "https://art.gametdb.com/switch/coverfullHQ/US/AS44B.jpg",
+  "cart": "https://art.gametdb.com/switch/cart/US/AS44B.png"
  }
 }
