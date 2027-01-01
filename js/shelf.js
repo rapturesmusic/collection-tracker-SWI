@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-mobile3';
+import { coverUrl, scanFor, textureUrl } from './artwork.js?v=20261229-visual1';
 // 3D wall shelf matching the Muse tracker: 3-tier oak ledges w/ front lips +
 // black steel brackets on a plaster wall, real case proportions
 // (105 x 170 x 10.5 mm), spine-out with seeded lean, soft shadows, slight
@@ -17,52 +17,18 @@ const CD=0.0105;
 const CASE_Z=-0.0255, LEDGE_D=0.116, LEDGE_Z=-0.024, LIP_Z=0.031;
 function seeded(s){ let h=2166136261; for(const c of String(s)){h^=c.codePointAt(0);h=Math.imul(h,16777619);} return ()=>{h=Math.imul(h^h>>>15,2246822519);h^=h>>>13;return (h>>>0)/4294967295;}; }
 let MAXANISO=16;
-// Mobile memory guard: 46 cases x full-size face/spine canvases + 2K oak
-// clones + 2K wall/env maps blew past iOS Safari's GPU budget and crashed
-// the tab on shelf open. Phones keep ALL case art loaded (front, back and
-// spine for every case, never unloaded on pull) but right-sized by a
-// memory budget with no mipmaps, scans decoded one case at a time.
-// (RGB565/RGB5_A1 were evaluated: three r160 cannot upload 565, and
-// packing 5551 needs a full canvas readback per texture.) Desktop is
-// untouched (120fps).
-const MOBILE=(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches)
-  ||(typeof innerWidth!=='undefined'&&innerWidth<768);
-const TS=MOBILE?0.5:1; // canvas texture scale (desktop face canvas)
-// Mobile art plan, set in buildShelf once the case count is known.
-// Budget: <=76MiB GPU for all case art, RGBA, no mipmaps (mipmaps alone
-// added a third again). 46 cases -> 320x520 faces + 128x768 spines =
-// 75.6MiB; smaller shelves get 384/512px faces.
-let ART={faceW:320,faceH:520,spineW:128,spineH:768,bytes:0};
-function setArtPlan(count){
-  const budget=76*1048576, spineBytes=128*768*4;
-  let faceW=192;
-  for(const w of [512,448,384,320,288,256,224,192]){
-    const h=Math.round(w*1.625);
-    if(count*(2*w*h*4+spineBytes)<=budget){ faceW=w; break; } }
-  const faceH=Math.round(faceW*1.625);
-  ART={faceW,faceH,spineW:128,spineH:768,
-    bytes:count*(2*faceW*faceH*4+spineBytes)};
-  return ART; }
 // Shared geometry cache: tripled segment counts must not mean per-case geometry.
 const _geoCache=new Map();
-function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; const sg=MOBILE?1:3; if(!_geoCache.has(k))_geoCache.set(k,new THREE.BoxGeometry(w,h,d,sg,sg,sg)); return _geoCache.get(k); }
-function planeGeo(w,h,sx=3,sy=3){ if(MOBILE){sx=Math.min(sx,2);sy=Math.min(sy,2);} const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
+function boxGeo(w,h,d){ const k=`b${w},${h},${d}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.BoxGeometry(w,h,d,3,3,3)); return _geoCache.get(k); }
+function planeGeo(w,h,sx=3,sy=3){ const k=`p${w},${h},${sx},${sy}`; if(!_geoCache.has(k))_geoCache.set(k,new THREE.PlaneGeometry(w,h,sx,sy)); return _geoCache.get(k); }
 function ctex(w,h,draw){ const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
-  const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;
-  if(MOBILE){ t.generateMipmaps=false; t.minFilter=THREE.LinearFilter; t.anisotropy=1; }
-  return t; }
-// Case-art texture: sRGB RGBA; on phones ctex already drops mipmaps
-// and anisotropy, and ART sizes keep the whole set inside budget.
-const artTex=(w,h,draw)=>ctex(w,h,draw);
-function disposeTex(t){ if(!t) return; t.dispose();
-  const img=t.image; // free the canvas backing store, not just the GPU copy
-  if(img&&img.tagName==='CANVAS'){ img.width=0; img.height=0; } }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=MAXANISO;t.colorSpace=THREE.SRGBColorSpace;return t; }
 // Printed paper: lit MeshStandardMaterial, roughness ~0.5, so covers
 // and spines sit slightly darker in shadow and brighter toward the
 // window. No saturation filter; lights are balanced to keep art vivid.
 let _requestRender=()=>{};
-const printMat=map=>new THREE.MeshStandardMaterial({map:map||null,roughness:0.5,
-  metalness:0,envMapIntensity:MOBILE?0:0.35,color:map?0xffffff:0xf3efe4});
+const printMat=map=>new THREE.MeshStandardMaterial({map,roughness:0.5,
+  metalness:0,envMapIntensity:0.35});
 function wrap(x,text,px,py,max,lh){ const words=String(text).split(' ');let line='';
   for(const wd of words){ if(x.measureText(line+wd).width>max&&line){x.fillText(line,px,py);py+=lh;line='';} line+=wd+' '; } x.fillText(line.trim(),px,py); return py; }
 // Real 2K oak photo texture (Poly Haven "Oak Veneer 01", CC0), bundled
@@ -73,11 +39,7 @@ function oakMaps(){
   if(_oakBase.diff) return _oakBase;
   _oakBase.clones=[];
   const load=(file,srgb)=>{ const t=new THREE.TextureLoader().load(
-      'assets/oak/'+file,()=>{ if(MOBILE&&t.image){ // 2K->512: clones each upload separately
-          const c=document.createElement('canvas'); c.width=c.height=512;
-          c.getContext('2d').drawImage(t.image,0,0,512,512); t.image=c; }
-        t.needsUpdate=true;
-        for(const c of _oakBase.clones){ if(MOBILE)c.image=t.image; c.needsUpdate=true; }
+      'assets/oak/'+file,()=>{ for(const c of _oakBase.clones) c.needsUpdate=true;
         _requestRender(); });
     t.wrapS=t.wrapT=THREE.RepeatWrapping; t.anisotropy=MAXANISO;
     t.colorSpace=srgb?THREE.SRGBColorSpace:THREE.NoColorSpace; return t; };
@@ -87,8 +49,6 @@ function oakMaps(){
   return _oakBase;
 }
 function oakMaterial(row,frontFace,shelfW,dark){
-  if(MOBILE) return new THREE.MeshStandardMaterial({ // no oak maps on phones
-    color:dark?0x6e4f30:0x8a6238,roughness:0.8,envMapIntensity:0});
   const base=oakMaps(), maps={};
   for(const k of ['diff','rough','normal']){
     const t=base[k].clone(); base.clones.push(t);
@@ -105,7 +65,6 @@ function oakMaterial(row,frontFace,shelfW,dark){
 // 2K painted plaster: periodic value-noise heightfield -> colour + normal
 // maps. Fine grain only, no blotches; wraps seamlessly (correct tiling).
 function wallMaps(dark){
-  if(MOBILE) return {map:null,normalMap:null}; // flat plaster colour on phones
   const W=512,H=512; // grain tile, tiled 4x4 into the 2K maps below
   const lat=(n,seed)=>{ const r=seeded(seed),g=new Float32Array(n*n);
     for(let i=0;i<n*n;i++)g[i]=r(); return g; };
@@ -136,19 +95,18 @@ function wallMaps(dark){
     nImg.data[o]=(-dx*inv*0.5+0.5)*255; nImg.data[o+1]=(dy*inv*0.5+0.5)*255;
     nImg.data[o+2]=(inv*0.5+0.5)*255; nImg.data[o+3]=255; }
   cx.putImageData(cImg,0,0); nx.putImageData(nImg,0,0);
-  const tile=src=>{ if(MOBILE) return src; // 512 tile + repeat, same grain scale
-    const big=document.createElement('canvas');
+  const tile=src=>{ const big=document.createElement('canvas');
     big.width=big.height=2048; const bx=big.getContext('2d');
     for(let ty=0;ty<4;ty++)for(let tx=0;tx<4;tx++) bx.drawImage(src,tx*512,ty*512);
     return big; };
   const mk=(cv,srgb)=>{ const t=new THREE.CanvasTexture(cv);
-    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(MOBILE?8:2,MOBILE?4.8:1.2);
+    t.wrapS=t.wrapT=THREE.RepeatWrapping; t.repeat.set(2,1.2);
     t.anisotropy=MAXANISO; if(srgb)t.colorSpace=THREE.SRGBColorSpace;
     else t.colorSpace=THREE.NoColorSpace; return t; };
   return {map:mk(tile(cc),true),normalMap:mk(tile(nc),false)};
 }
 const isS2=g=>g._platform==='switch2'||(!g._platform&&g.platforms?.includes('switch2'));
-function spineTex(g){ const s2=isS2(g); return artTex(MOBILE?ART.spineW:192,MOBILE?ART.spineH:2048,(x,w0,h0)=>{ x.scale(w0/96,h0/1024); const w=96,h=1024;
+function spineTex(g){ const s2=isS2(g); return ctex(192,2048,(x,w0,h0)=>{ x.scale(2,2); const w=96,h=1024;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'rgba(255,255,255,.07)':'rgba(0,0,0,.07)';x.fillRect(0,0,7,h);x.fillRect(w-7,0,7,h);
   x.fillStyle=s2?'#fff':'#e60012'; x.beginPath(); if(x.roundRect)x.roundRect(18,16,w-36,64,10); else x.rect(18,16,w-36,64); x.fill();
@@ -161,9 +119,7 @@ function spineTex(g){ const s2=isS2(g); return artTex(MOBILE?ART.spineW:192,MOBI
   if(g.publisher){ x.save();x.translate(w/2-26,h-26);x.rotate(-Math.PI/2);x.textAlign='left';
     x.fillStyle=s2?'rgba(255,255,255,.85)':'#6d675d';x.font='600 21px Archivo,sans-serif';
     x.fillText(String(g.publisher).toUpperCase().slice(0,26),0,0);x.restore(); } }); }
-function faceTex(g,kind,img){ const s2=isS2(g);
-  const cw=MOBILE?ART.faceW:1024*TS, ch=MOBILE?ART.faceH:1664*TS;
-  return artTex(cw,ch,(x,w0,h0)=>{ x.scale(w0/512,h0/832); const w=512,h=832;
+function faceTex(g,kind,img){ const s2=isS2(g); return ctex(1024,1664,(x,w0,h0)=>{ x.scale(2,2); const w=512,h=832;
   x.fillStyle=s2?'#d80012':'#f7f4ec';x.fillRect(0,0,w,h);
   x.fillStyle=s2?'#d80012':'#e60012';x.fillRect(0,0,w,74);
   x.fillStyle='#fff';x.font='800 34px Archivo,sans-serif';x.textAlign='left';
@@ -189,7 +145,7 @@ function faceTex(g,kind,img){ const s2=isS2(g);
 // region = [x0,x1] fractions for cropping a panel out of a full wrap
 // (back|spine|front = 104|10.5|104mm).
 function scanTex(img,w,h,region){
-  return artTex(w,h,(x)=>{
+  return ctex(w,h,(x)=>{
     const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
     const sx=region?iw*region[0]:0, sw=region?iw*(region[1]-region[0]):iw;
     x.drawImage(img,sx,0,sw,ih,0,0,w,h); // no saturation filter: lit print
@@ -198,80 +154,23 @@ function scanTex(img,w,h,region){
 const WRAP={back:[0,0.476],spine:[0.476,0.524],front:[0.524,1]};
 function loadImg(url){ return new Promise((res,rej)=>{ const img=new Image();
   img.crossOrigin='anonymous'; img.onload=()=>res(img); img.onerror=rej; img.src=url; }); }
-let _scanQueue=Promise.resolve(), _scanStarted=false;
-function queueScan(job){ // phones: one case at a time, staged, after first paint
-  if(!_scanStarted){ _scanStarted=true;
-    _scanQueue=new Promise(r=>setTimeout(r,350)); }
-  const run=async()=>{ try{ await job(); }catch(e){}
-    await new Promise(r=>setTimeout(r,40)); }; // yield between cases/rows
-  _scanQueue=_scanQueue.then(run,run); return _scanQueue;
-}
-async function loadSpine(g,spineMats,scan){
-  scan??=await scanFor(g).catch(()=>null);
-  const spineUrl=scan&&(scan.spine||scan.wrap);
-  if(!spineUrl) return;
-  const img=await loadImg(textureUrl(spineUrl,scan.spine?450:2100));
-  const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
-  spineMats.forEach(m=>{ const old=m.map; m.map=t; if(old&&old!==t)disposeTex(old);
-    m.color.set(0xffffff); m.needsUpdate=true; }); _requestRender();
-}
-async function loadFaces(g,front,back){ // desktop path
+async function applyScans(g,front,back,spineMats){
   const scan=await scanFor(g).catch(()=>null);
   if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
-    if(url){ const img=await loadImg(textureUrl(url,1400));
-      const old=front.map; front.map=faceTex(g,'front',img); disposeTex(old);
-      front.color.set(0xffffff); front.needsUpdate=true; _requestRender(); }
+    if(url){ try{ const img=await loadImg(textureUrl(url,1400));
+      front.map=faceTex(g,'front',img); front.needsUpdate=true; _requestRender(); }catch(e){} }
     return; }
   const jobs=[];
   const setFace=(mat,url,region)=>{ if(!url)return;
     jobs.push(loadImg(textureUrl(url,900)).then(img=>{
-      const old=mat.map; mat.map=scanTex(img,936,1530,region);
-      disposeTex(old); mat.color.set(0xffffff); mat.needsUpdate=true;
-      _requestRender(); }).catch(()=>{})); };
+      mat.map=scanTex(img,936,1530,region); mat.needsUpdate=true; _requestRender(); }).catch(()=>{})); };
   setFace(front,scan.cover||scan.wrap,scan.cover?null:WRAP.front);
   setFace(back,scan.back||scan.wrap,scan.back?null:WRAP.back);
+  const spineUrl=scan.spine||scan.wrap;
+  if(spineUrl) jobs.push(loadImg(textureUrl(spineUrl,scan.spine?450:2100)).then(img=>{
+    const t=scanTex(img,192,1536,scan.spine?null:WRAP.spine);
+    spineMats.forEach(m=>{ m.map=t; m.needsUpdate=true; }); _requestRender(); }).catch(()=>{}));
   await Promise.all(jobs);
-}
-// Phones: ALL case art stays loaded. Recreations are drawn up front for
-// every front/back/spine; scans then replace them one case at a time
-// (staged queue, sequential decodes, each source image decoded once and
-// sliced for front/spine/back when it is a full wrap). Nothing is ever
-// unloaded when a case is pulled or put back.
-async function loadCaseArt(g,front,back,spineMats){
-  const scan=await scanFor(g).catch(()=>null);
-  const setTex=(mats,tex)=>{ for(const m of mats){ const old=m.map; m.map=tex;
-      if(old&&old!==tex)disposeTex(old);
-      m.color.set(0xffffff); m.needsUpdate=true; } _requestRender(); };
-  if(!scan){ const url=await coverUrl(g,{deep:true}).catch(()=>null);
-    if(url){ const img=await loadImg(textureUrl(url,512)).catch(()=>null);
-      if(img) setTex([front],faceTex(g,'front',img)); }
-    return; }
-  // [materials, url, region, outW, outH, fetchW]
-  const parts=[
-    [[front],scan.cover||scan.wrap,scan.cover?null:WRAP.front,ART.faceW,ART.faceH,scan.cover?512:1024],
-    [[back],scan.back||scan.wrap,scan.back?null:WRAP.back,ART.faceW,ART.faceH,scan.back?512:1024],
-    [spineMats,scan.spine||scan.wrap,scan.spine?null:WRAP.spine,ART.spineW,ART.spineH,scan.spine?256:1024],
-  ].filter(p=>p[1]);
-  const byUrl=new Map(); // wrap: one decode serves all three panels
-  for(const p of parts){ if(!byUrl.has(p[1])) byUrl.set(p[1],[]);
-    byUrl.get(p[1]).push(p); }
-  for(const [url,group] of byUrl){
-    const fetchW=Math.max(...group.map(p=>p[5]));
-    const img=await loadImg(textureUrl(url,fetchW)).catch(()=>null);
-    if(!img) continue;
-    for(const [mats,,region,w,h] of group) setTex(mats,scanTex(img,w,h,region));
-    // img reference dropped here; next decode starts only after this one
-  }
-}
-// Returns {loadFaces, unloadFaces} for the pull/put-back hooks. Desktop
-// loads everything immediately, as before. Phones queue every case's
-// full art through the staged loader and never unload it.
-function applyScans(g,front,back,spineMats){
-  if(MOBILE){ queueScan(()=>loadCaseArt(g,front,back,spineMats));
-    return {loadFaces:()=>Promise.resolve(),unloadFaces:()=>{}}; }
-  loadFaces(g,front,back).catch(()=>{});
-  loadSpine(g,spineMats).catch(()=>{});
-  return {loadFaces:()=>Promise.resolve(),unloadFaces:()=>{}};
 }
 
 // ---- Real Switch case model (researched spec) ----
@@ -306,7 +205,7 @@ function slabGeo(w,h,d,corner,bevel){
   const geo=new THREE.ExtrudeGeometry(
     roundedRectShape(w-2*b,h-2*b,Math.max(0.0005,corner-b)),
     {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b,
-     bevelSegments:MOBILE?2:6,curveSegments:MOBILE?5:12,steps:1});
+     bevelSegments:6,curveSegments:12,steps:1});
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
@@ -324,7 +223,7 @@ function bevelBoxGeo(w,h,d,bevel=0.0025){
   const geo=new THREE.ExtrudeGeometry(
     roundedRectShape(w-2*b,h-2*b,Math.min(b,h/2-b)),
     {depth,bevelEnabled:true,bevelThickness:b,bevelSize:b,
-     bevelSegments:MOBILE?2:4,curveSegments:MOBILE?4:8,steps:1});
+     bevelSegments:4,curveSegments:8,steps:1});
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   const pos=geo.attributes.position, nor=geo.attributes.normal, uv=geo.attributes.uv;
   for(let i=0;i<pos.count;i++){
@@ -362,7 +261,7 @@ function frameGeo(){
   sh.lineTo(xR,y-rO); sh.absarc(xR-rO,y-rO,rO,0,Math.PI/2);
   sh.lineTo(xL,y); sh.closePath();
   const geo=new THREE.ExtrudeGeometry(sh,{depth:0.0005,bevelEnabled:true,
-    bevelThickness:0.00035,bevelSize:0.00035,bevelSegments:MOBILE?1:3,curveSegments:MOBILE?3:6,steps:1});
+    bevelThickness:0.00035,bevelSize:0.00035,bevelSegments:3,curveSegments:6,steps:1});
   geo.translate(0,0,-0.00025); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
@@ -382,7 +281,7 @@ function capGeo(){
   sh.lineTo(x,y+rB); sh.absarc(x+rB,y+rB,rB,Math.PI,Math.PI*1.5);
   const depth=0.010-2*b; // 10mm deep: z +-5 flush with cover print planes
   const geo=new THREE.ExtrudeGeometry(sh,{depth,bevelEnabled:true,
-    bevelThickness:b,bevelSize:b,bevelSegments:MOBILE?1:3,curveSegments:MOBILE?4:10,steps:1});
+    bevelThickness:b,bevelSize:b,bevelSegments:3,curveSegments:10,steps:1});
   geo.translate(0,0,-depth/2); geo.computeVertexNormals();
   _geoCache.set(k,geo); return geo;
 }
@@ -400,7 +299,7 @@ function capGeo(){
 const WRAP_R=0.0027, WRAP_CZ=0.0023, PRINT_Z=0.005, SPINE_X=-0.0522;
 function printGeo(back){
   const k='print'+(back?'B':'F'); if(_geoCache.has(k))return _geoCache.get(k);
-  const geo=new THREE.ShapeGeometry(roundedRectShape(0.099,0.161,0.002),MOBILE?6:24);
+  const geo=new THREE.ShapeGeometry(roundedRectShape(0.099,0.161,0.002),24);
   const pos=geo.attributes.position, uv=geo.attributes.uv, e=WRAP_R/0.099;
   for(let i=0;i<pos.count;i++){ const u=pos.getX(i)/0.099+0.5;
     uv.setXY(i,back?u*(1-e):e+u*(1-e),pos.getY(i)/0.161+0.5); }
@@ -408,7 +307,7 @@ function printGeo(back){
 }
 function spineGeo(){
   const k='spineFlat'; if(_geoCache.has(k))return _geoCache.get(k);
-  const geo=new THREE.PlaneGeometry(2*WRAP_CZ,0.161,MOBILE?1:6,MOBILE?1:32);
+  const geo=new THREE.PlaneGeometry(2*WRAP_CZ,0.161,6,32);
   const uv=geo.attributes.uv, e=WRAP_R/0.010;
   for(let i=0;i<uv.count;i++) uv.setX(i,e+uv.getX(i)*(1-2*e));
   _geoCache.set(k,geo); return geo;
@@ -416,7 +315,7 @@ function spineGeo(){
 function cornerGeo(frontSide,coverHalf){
   const k=`corner${frontSide?'F':'B'}${coverHalf?'C':'S'}`;
   if(_geoCache.has(k))return _geoCache.get(k);
-  const seg=MOBILE?8:16,pos=[],uv=[],idx=[],sgn=frontSide?1:-1;
+  const seg=16,pos=[],uv=[],idx=[],sgn=frontSide?1:-1;
   const a0=coverHalf?0:Math.PI/4, a1=coverHalf?Math.PI/4:Math.PI/2;
   for(let i=0;i<=seg;i++){ const t=a0+(a1-a0)*i/seg;
     const x=-0.0495-WRAP_R*Math.sin(t), z=sgn*(WRAP_CZ+WRAP_R*Math.cos(t));
@@ -439,14 +338,14 @@ function cornerGeo(frontSide,coverHalf){
 // silhouette. Ends flush at y=+-80.5 where the caps begin.
 function sleeveGeo(){
   const k='sleeveWrap2'; if(_geoCache.has(k))return _geoCache.get(k);
-  const path=[], NF=MOBILE?12:48, NC=MOBILE?8:24;
-  for(let i=0;i<=NF;i++) path.push([0.051-(0.051+0.0495)*i/NF,0.00515]);
-  for(let i=1;i<=NC;i++){ const t=i/NC*Math.PI/2;
+  const path=[];
+  for(let i=0;i<=48;i++) path.push([0.051-(0.051+0.0495)*i/48,0.00515]);
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2;
     path.push([-0.0495-0.00285*Math.sin(t),WRAP_CZ+0.00285*Math.cos(t)]); }
   path.push([SPINE_X-0.00015,-WRAP_CZ]);
-  for(let i=1;i<=NC;i++){ const t=i/NC*Math.PI/2;
+  for(let i=1;i<=24;i++){ const t=i/24*Math.PI/2;
     path.push([-0.0495-0.00285*Math.cos(t),-(WRAP_CZ+0.00285*Math.sin(t))]); }
-  for(let i=1;i<=NF;i++) path.push([-0.0495+(0.051+0.0495)*i/NF,-0.00515]);
+  for(let i=1;i<=48;i++) path.push([-0.0495+(0.051+0.0495)*i/48,-0.00515]);
   const pos=[],uv=[],idx=[],y=0.0805;
   path.forEach(([x,z],i)=>{ pos.push(x,-y,z, x,y,z); uv.push(i/(path.length-1),0, i/(path.length-1),1);
     if(i<path.length-1){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); } });
@@ -467,19 +366,6 @@ function plasticTex(){ if(_plasticTex)return _plasticTex;
   _plasticTex.colorSpace=THREE.NoColorSpace; return _plasticTex; }
 function shellMats(s2){ _shellMats??={};
   if(_shellMats[s2])return _shellMats[s2];
-  if(MOBILE){ // cheap standard materials, no clearcoat, no bump map
-    const std=o=>new THREE.MeshStandardMaterial({envMapIntensity:0,...o});
-    const shell=std({color:s2?0xf4003c:0xffffff,transparent:true,opacity:s2?0.05:0.04,roughness:0.25,depthWrite:false,side:THREE.FrontSide});
-    const frame=std({color:s2?0xe6002e:0xf7f9f8,transparent:true,opacity:s2?0.58:0.36,roughness:0.25,depthWrite:false});
-    const seam=std({color:s2?0x8f000c:0x8b918c,roughness:0.6});
-    const paper=std({color:0xf3efe4,roughness:0.92});
-    const edge=std({color:s2?0xd8002a:0xeef1ef,transparent:true,opacity:s2?0.94:0.84,roughness:0.3,depthWrite:true});
-    const sleeve=std({color:0xffffff,transparent:true,opacity:0.05,roughness:0.15,depthWrite:false,side:THREE.FrontSide});
-    const sleeveTx=sleeve.clone(); sleeveTx.opacity=0.06;
-    const frameTx=std({color:s2?0xd8002a:0xf2f4f2,transparent:true,opacity:s2?0.88:0.72,roughness:0.45,depthWrite:false});
-    const edgeTx=std({color:s2?0xd8002a:0xeef1ef,transparent:true,opacity:s2?0.97:0.96,roughness:s2?0.45:0.55,depthWrite:true});
-    return _shellMats[s2]={shell,frame,seam,paper,edge,sleeve,sleeveTx,frameTx,edgeTx};
-  }
   const bump=plasticTex();
   // Moulded PP: glossy but not glass — clearcoat over a slightly rough
   // body, env reflections carry the edge highlights. Transmission is
@@ -575,21 +461,21 @@ function buildCase(g,front,back,spineMat){
   // proud of the sleeve (z=+-4.95mm) — one flat face plane, no step
   // hump at the corners. No rotation for the back copy — rotating
   // would move the strip to the spine edge.
-  for(const sgn of MOBILE?[]:[1,-1]){
+  for(const sgn of [1,-1]){
     const f=add(frameGeo(),M.frame,0,0,sgn*0.00455);
     f.renderOrder=5; grp.userData.plastic.push([f,'frame']);
   }
   // No hinge web/knuckles over the spine: real spine-out view is just
   // printed spine + thin shell edges (frame/hinge strips washed pink).
   // Opening edge: two rounded lips, centre seam groove, thumb notch.
-  for(const sgn of MOBILE?[]:[1,-1]){
+  for(const sgn of [1,-1]){
     const lip=add(slabGeo(0.0022,CH-0.01,0.0010,0.0005,0.0003),M.frame,
       CW/2-0.0013,0,sgn*(CD/2-0.0007)); lip.renderOrder=5; grp.userData.plastic.push([lip,'frame']);
   }
-  if(!MOBILE) add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0008);
+  add(slabGeo(0.001,CH-0.014,0.0014,0.0005,0.0004),M.seam,CW/2-0.0008);
   // Recessed channel + central thumb tab on opening edge (official photos).
-  if(!MOBILE){ const tab=add(slabGeo(0.0022,0.052,0.0032,0.0005,0.0003),M.frame,CW/2-0.0012);
-    tab.renderOrder=5; grp.userData.plastic.push([tab,'frame']); }
+  const tab=add(slabGeo(0.0022,0.052,0.0032,0.0005,0.0003),M.frame,CW/2-0.0012);
+  tab.renderOrder=5; grp.userData.plastic.push([tab,'frame']);
   // Top/bottom CLOSED shell edges: a rounded cap slab spanning the full
   // case width and depth fills the whole margin band between the print
   // edge (y=+-80.5mm) and the case edge (y=+-85mm), so from above/below
@@ -617,8 +503,7 @@ function buildCase(g,front,back,spineMat){
 // Indoor room environment (equirect, PMREM'd at use): warm walls, ceiling,
   // floor, one large soft window upper-left (the key reflection), a smaller
   // cool window right, warm lamp glow. Reflections + fill light source.
-function envTexture(dark,hi){ const S=hi?2:(MOBILE?0.5:1); // desktop 4096, mobile 1024
-  const t=ctex(2048*S,1024*S,(x)=>{ x.scale(S,S); const w=2048,h=1024;
+function envTexture(dark,hi){ const S=hi?2:1; const t=ctex(2048*S,1024*S,(x)=>{ x.scale(S,S); const w=2048,h=1024;
     const wall=x.createLinearGradient(0,0,0,h);
     if(dark){ wall.addColorStop(0,'#3a332a'); wall.addColorStop(.45,'#2b251e');
       wall.addColorStop(.72,'#1d1914'); wall.addColorStop(1,'#120f0c'); }
@@ -676,14 +561,7 @@ export async function renderShelf(container, games, onInfo, shareInfo={}){
   let angle=1; try{ angle=localStorage.getItem('ct-shelf-angle')==='2'?2:1; }catch(e){}
   container.innerHTML=`<div id="shelfAngle"><button data-angle="1">Angle 1</button><button data-angle="2">Angle 2</button></div><div id="shelfStage"></div>`;
   const stage=container.querySelector('#shelfStage');
-  let shelf;
-  try{ shelf=await buildShelf(stage,games,onInfo,angle,shareInfo); }
-  catch(e){ // error boundary: message + Retry, never a crashed/empty box
-    stage.innerHTML=`<div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;text-align:center;padding:32px 24px">
-      <p style="margin:0;max-width:340px">The 3D shelf could not load on this device.</p>
-      <button onclick="location.reload()">Retry</button></div>`;
-    return {setAngle(){},setTheme(){},dispose(){}};
-  }
+  const shelf=await buildShelf(stage,games,onInfo,angle,shareInfo);
   const mark=()=>container.querySelectorAll('[data-angle]').forEach(b=>b.classList.toggle('active',+b.dataset.angle===angle));
   mark();
   container.querySelectorAll('[data-angle]').forEach(b=>b.onclick=()=>{ const a=+b.dataset.angle;
@@ -724,7 +602,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     wrapEl.appendChild(fpsEl); }
   const coarse=matchMedia?.('(pointer:coarse)').matches||innerWidth<768;
   let renderer=null;
-  try{ renderer=new THREE.WebGLRenderer({antialias:!coarse,powerPreference:coarse?'low-power':'high-performance'});
+  try{ renderer=new THREE.WebGLRenderer({antialias:true});
     if(!renderer.getContext()) throw new Error('no context');
   }catch(e){ renderer=null; }
   if(!renderer){
@@ -736,11 +614,9 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     info.textContent='3D shelf unavailable.';
     return {setAngle(){},setTheme(){},dispose(){ wrapEl.remove(); }};
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?1.25:2.5));
-  MAXANISO=Math.min(renderer.capabilities.getMaxAnisotropy(),coarse?1:16);
-  renderer.shadowMap.enabled=!coarse; renderer.shadowMap.type=THREE.VSMShadowMap; // no shadow pass on phones
-  if(coarse){ setArtPlan(games.length);
-    wrapEl.dataset.mobileArt=`${ART.faceW}x${ART.faceH} faces, ${ART.spineW}x${ART.spineH} spines, RGBA, no mipmaps, ${(ART.bytes/1048576).toFixed(1)}MiB GPU for ${games.length} cases, all art resident`; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,coarse?2:2.5));
+  MAXANISO=renderer.capabilities.getMaxAnisotropy();
+  renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.VSMShadowMap;
   renderer.outputColorSpace=THREE.SRGBColorSpace; renderer.toneMapping=THREE.ACESFilmicToneMapping; // Neutral needs three>=162
   renderer.toneMappingExposure=1.14;
   wrapEl.appendChild(renderer.domElement);
@@ -749,17 +625,16 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   scene.fog=new THREE.Fog(dark?0x2e2a24:0xaca396,2.4,5.0);
   const pmrem=new THREE.PMREMGenerator(renderer);
   const envCache={};
-  const envFor=d=>{ if(coarse) return null; // no env map on phones
-    envCache[d]??=pmrem.fromEquirectangular(envTexture(d,true)).texture; // 4096x2048 desktop
+  const envFor=d=>{ envCache[d]??=pmrem.fromEquirectangular(envTexture(d,!coarse)).texture; // 4096x2048 desktop, 2048x1024 mobile
     return envCache[d]; };
   scene.environment=envFor(dark);
   const camera=new THREE.PerspectiveCamera(FOV,1,0.05,8);
-  const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x3a332a:0x9a8b74,(dark?0.7:0.95)+(coarse?0.55:0));
+  const hemi=new THREE.HemisphereLight(0xfff4e0,dark?0x3a332a:0x9a8b74,dark?0.7:0.95);
   scene.add(hemi);
   // Large soft key from the upper left (matches env window).
   const key=new THREE.DirectionalLight(0xffe9c4,dark?2.1:2.7); key.position.set(-0.85,1.0,0.95);
-  key.castShadow=!coarse; key.shadow.mapSize.set(coarse?1024:2048,coarse?1024:2048); key.shadow.normalBias=0.0025;
-  key.shadow.radius=coarse?4:7; key.shadow.blurSamples=coarse?8:16; // VSM soft blur w/ distance
+  key.castShadow=true; key.shadow.mapSize.set(2048,2048); key.shadow.normalBias=0.0025;
+  key.shadow.radius=7; key.shadow.blurSamples=16; // VSM soft blur w/ distance
   key.shadow.camera.left=-0.9;key.shadow.camera.right=0.9;key.shadow.camera.top=0.8;key.shadow.camera.bottom=-0.8;
   key.shadow.camera.near=0.1;key.shadow.camera.far=3.5;key.shadow.bias=-0.00025;
   scene.add(key);
@@ -774,11 +649,9 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
       cols.push(v,v*0.995,v*0.985); }
     wallGeo.setAttribute('color',new THREE.Float32BufferAttribute(cols,3)); }
   const wall=new THREE.Mesh(wallGeo,
-    new THREE.MeshStandardMaterial(coarse
-      ? {color:dark?0x4a4238:0xb3a892,roughness:.94,vertexColors:true,envMapIntensity:0}
-      : {map:wallCache[dark].map,
-        normalMap:wallCache[dark].normalMap,normalScale:new THREE.Vector2(0.4,0.4),
-        roughness:.94,vertexColors:true}));
+    new THREE.MeshStandardMaterial({map:wallCache[dark].map,
+      normalMap:wallCache[dark].normalMap,normalScale:new THREE.Vector2(0.4,0.4),
+      roughness:.94,vertexColors:true}));
   wall.position.z=-0.085; wall.receiveShadow=false; scene.add(wall); // fake AO grounds cases; real wall shadow blobs at 25deg
   const rows=games.length<=12?1:(games.length>72?3:2);
   const perRow=Math.max(1,Math.ceil(games.length/rows)||1);
@@ -787,8 +660,8 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const shelfW=Math.max(0.12,perRow*pitch-gap+0.036);
   const contentH=(rows-1)*rowGap+CH+0.105;
   const oakMatsAll=[]; // for theme tint
-  const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75,envMapIntensity:coarse?0:1});
-  const steel=new THREE.MeshStandardMaterial({color:0x3d3a36,roughness:.38,metalness:coarse?0.2:0.85,envMapIntensity:coarse?0:1.3});
+  const oakDark=new THREE.MeshStandardMaterial({color:0x8a6238,roughness:.75});
+  const steel=new THREE.MeshStandardMaterial({color:0x3d3a36,roughness:.38,metalness:.85,envMapIntensity:1.3});
   for(let r=0;r<rows;r++){ const y=topY-r*rowGap, baseY=y-CH/2, secW=shelfW, secX=0;
     // Real oak maps, different offset on each shelf row.
     const oakTop=oakMaterial(r,false,shelfW,dark);
@@ -819,7 +692,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     // Fake AO: inter-case vertical occlusion stripes + bottom gradient on
     // a plane just behind the cases, and a contact strip on the ledge top
     // where cases meet the shelf. Cheap, no post-processing.
-    const aoTex=ctex(coarse?512:1024,coarse?128:256,(x,w,h)=>{
+    const aoTex=ctex(1024,256,(x,w,h)=>{
       const img=x.createImageData(w,h);
       for(let yy=0;yy<h;yy++)for(let xx=0;xx<w;xx++){
         const u=xx/w, v=yy/h;
@@ -835,7 +708,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const ao=new THREE.Mesh(planeGeo(shelfW,CH,1,1),
       new THREE.MeshBasicMaterial({map:aoTex,transparent:true,depthWrite:false}));
     ao.position.set(0,baseY+CH/2,-0.0805); ao.renderOrder=1; scene.add(ao);
-    const contactTex=ctex(64,coarse?128:256,(x,w,h)=>{
+    const contactTex=ctex(64,256,(x,w,h)=>{
       const g=x.createLinearGradient(0,0,0,h);
       g.addColorStop(0,'rgba(20,15,10,0.55)'); g.addColorStop(0.55,'rgba(20,15,10,0.28)');
       g.addColorStop(1,'rgba(20,15,10,0)');
@@ -848,7 +721,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
   const cases=[];
   games.forEach((g,i)=>{
     const s2=isS2(g), rng=seeded(g.id+(g._platform||''));
-    const front=printMat(faceTex(g,'front')); // all art resident, phones too
+    const front=printMat(faceTex(g,'front'));
     const back=printMat(faceTex(g,'back'));
     const spineMat=printMat(spineTex(g));
     const mesh=buildCase(g,front,back,spineMat);
@@ -864,7 +737,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     pivot.position.copy(pivot.userData.home);
     pivot.rotation.z=lean;
     scene.add(pivot); cases.push(pivot);
-    Object.assign(pivot.userData,applyScans(g,front,back,[spineMat]));
+    applyScans(g,front,back,[spineMat]);
   });
   const dim=new THREE.Mesh(planeGeo(4.4,2.6,24,16),
     new THREE.MeshBasicMaterial({color:0x14120e,transparent:true,opacity:0,depthWrite:false}));
@@ -983,9 +856,7 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     const M=shellMats(isS2(mesh.userData.game));
     for(const [m,kind] of mesh.children[0].userData.plastic||[])
       m.material=selected?M[kind+'Tx']:M[kind]; }
-  function pull(mesh){ if(pulled&&pulled!==mesh){ pulled.userData.unloadFaces?.(); putBack(true); }
-    pulled=mesh; requestRender(); rotY=0;rotX=0;vel=0;
-    mesh.userData.loadFaces?.(); // art already resident; hook kept for parity
+  function pull(mesh){ if(pulled&&pulled!==mesh) putBack(true); pulled=mesh; requestRender(); rotY=0;rotX=0;vel=0;
     mesh.children[0].add(highlight);
     setPlastic(mesh,true); // frosted plastic on selected case only
     const g=mesh.userData.game;
@@ -1218,25 +1089,12 @@ async function buildShelf(container, games, onInfo, initialAngle, shareInfo={}){
     scene.background.set(dark?0x2e2a24:0xaca396);
     scene.fog.color.set(dark?0x2e2a24:0xaca396);
     scene.environment=envFor(dark);
-    if(coarse) wall.material.color.set(dark?0x4a4238:0xb3a892);
-    else { wallCache[dark]??=wallMaps(dark);
-      wall.material.map=wallCache[dark].map;
-      wall.material.normalMap=wallCache[dark].normalMap; }
+    wallCache[dark]??=wallMaps(dark);
+    wall.material.map=wallCache[dark].map;
+    wall.material.normalMap=wallCache[dark].normalMap;
     wall.material.needsUpdate=true;
-    hemi.groundColor.set(dark?0x3a332a:0x9a8b74);
-    hemi.intensity=(dark?0.7:0.95)+(coarse?0.55:0);
+    hemi.groundColor.set(dark?0x3a332a:0x9a8b74); hemi.intensity=dark?0.7:0.95;
     key.intensity=dark?2.1:2.7; fill.intensity=dark?0.45:0.65;
-    for(const m of oakMatsAll) m.color.set(coarse?(dark?0x6e4f30:0x8a6238):(dark?0x9a8878:0xffffff)); }
-  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){
-    cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose();
-    removeEventListener('resize',resize);
-    scene.traverse(o=>{ if(coarse) disposeTex(o.material?.map);
-      else o.material?.map?.dispose?.(); o.material?.dispose?.();
-      if(coarse) o.geometry?.dispose?.(); });
-    if(coarse){ _geoCache.clear(); _shellMats=undefined;
-      _plasticTex?.dispose?.(); _plasticTex=undefined; _scanStarted=false;
-      _scanQueue=Promise.resolve(); }
-    for(const k in envCache) envCache[k]?.dispose?.();
-    pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss?.();
-    wrapEl.remove(); }};
+    for(const m of oakMatsAll) m.color.set(dark?0x9a8878:0xffffff); }
+  return {setAngle(a){ angle=a; requestRender(); },setTheme,dispose(){ cancelAnimationFrame(raf); clearInterval(fpsTimer); blurRT?.dispose(); removeEventListener('resize',resize); renderer.dispose(); wrapEl.remove(); }};
 }
